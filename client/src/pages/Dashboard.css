@@ -1,0 +1,172 @@
+/* ========================================
+   Dashboard Shell Styles (shared by all roles)
+   ======================================== */
+
+.dashboard {
+    min-height: 100vh;
+    padding: 2rem;
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+.dashboard__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 2.5rem;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.dashboard__header h1 {
+    font-size: 1.875rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0;
+    letter-spacing: -0.02em;
+}
+
+.dashboard__subtitle {
+    font-size: 0.9375rem;
+    color: var(--text-secondary);
+    margin: 0.375rem 0 0;
+}
+
+.dashboard__subtitle strong {
+    color: var(--primary-light);
+}
+
+.dashboard__logout {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.625rem 1.25rem;
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.2);
+    border-radius: 10px;
+    color: #f87171;
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.dashboard__logout:hover {
+    background: rgba(239, 68, 68, 0.2);
+    border-color: rgba(239, 68, 68, 0.3);
+    transform: translateY(-1px);
+}
+
+.dashboard__content {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+}
+
+.dashboard__card {
+    padding: 1.75rem;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 16px;
+    backdrop-filter: blur(10px);
+}
+
+.dashboard__card--accent {
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.08), rgba(139, 92, 246, 0.05));
+    border-color: rgba(99, 102, 241, 0.15);
+}
+
+.dashboard__card-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+    color: #fff;
+    margin-bottom: 1rem;
+    box-shadow: 0 4px 16px rgba(99, 102, 241, 0.25);
+}
+
+.dashboard__card h3 {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 0.5rem;
+}
+
+.dashboard__card h4 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0 0 1rem;
+}
+
+.dashboard__card p {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    margin: 0;
+}
+
+.dashboard__info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.625rem 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    font-size: 0.875rem;
+}
+
+.dashboard__info:last-child {
+    border-bottom: none;
+}
+
+.dashboard__info span:first-child {
+    color: var(--text-secondary);
+}
+
+.dashboard__info span:last-child {
+    color: var(--text-primary);
+    font-weight: 500;
+}
+
+.dashboard__badge {
+    padding: 0.25rem 0.75rem;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.dashboard__badge--admin {
+    background: rgba(239, 68, 68, 0.12);
+    color: #f87171;
+}
+
+.dashboard__badge--student {
+    background: rgba(59, 130, 246, 0.12);
+    color: #60a5fa;
+}
+
+.dashboard__badge--proctor {
+    background: rgba(16, 185, 129, 0.12);
+    color: #34d399;
+}
+
+@media (max-width: 640px) {
+    .dashboard {
+        padding: 1.25rem;
+    }
+
+    .dashboard__header h1 {
+        font-size: 1.5rem;
+    }
+
+    .dashboard__content {
+        grid-template-columns: 1fr;
+    }
+}

@@ -1,0 +1,118 @@
+Slide 1 – Title
+
+What to say:
+
+Good morning everyone. We are Group 11, and today we are presenting our project proposal titled Online Exam & Proctoring System.
+
+This is a full-stack web application that allows institutions to conduct secure online examinations using AI-based proctoring. Our aim is to reduce cheating and automate the entire examination process.
+
+Slide 2 – Problem Statement & Objectives
+
+What to say:
+
+Nowadays many colleges conduct exams online, but most platforms cannot verify whether the actual student is taking the exam.
+
+Manual monitoring through Zoom is time-consuming and not practical for large classes.
+
+Our objective is to build a secure platform where AI monitors students using their webcam, detects suspicious activities like tab switching or multiple people, automatically grades objective questions, evaluates descriptive question-and-answer responses using AI, and provides dashboards for admins, proctors, and students.
+
+Slide 3 – Existing System vs Proposed System
+
+What to say:
+
+Existing platforms such as Google Forms or Zoom are useful for conducting exams but they lack proper security.
+
+They cannot detect cheating automatically and require manual monitoring.
+
+Our proposed system uses AI-based face detection, tab-switch detection, live alerts through Socket.io, automatic grading for objective questions, AI-powered evaluation of descriptive answers, and downloadable reports, making the examination process much more secure and efficient.
+
+Slide 4 – System Architecture
+
+What to say:
+
+Our system has four layers.
+
+The Presentation Layer contains the React.js interface used by students, admins, and proctors.
+
+The Application Layer is built using Node.js and Express, which manages authentication, exams, grading, and APIs.
+
+The AI Layer performs face detection using face-api.js and sends live alerts using Socket.io.
+
+Finally, MongoDB stores users, exams, and violation logs while Cloudinary stores screenshots.
+
+Slide 5 – Core Modules
+
+What to say:
+
+Our project consists of six major modules.
+
+The Authentication module provides secure login using JWT.
+
+The Exam Engine manages question papers, timers, and submissions.
+
+The AI Proctoring module continuously checks for suspicious activities.
+
+The Auto-Grading and AI Evaluation module evaluates objective questions instantly and uses AI to assess descriptive question-and-answer responses based on relevance, accuracy, and completeness.
+
+Violation Logs store all detected cheating events.
+
+Finally, the Analytics Dashboard displays reports and statistics for teachers.
+
+Slide 6 – System Workflow
+
+What to say:
+
+First, the admin creates an examination.
+
+Students register and verify their identity using their webcam.
+
+During the exam, AI continuously monitors them.
+
+If any suspicious activity occurs, such as leaving the screen or switching tabs, the system immediately alerts the proctor.
+
+After submission, objective questions are graded automatically, descriptive answers are evaluated by AI, and results become available.
+
+Slide 7 – Technology Stack
+
+What to say:
+
+For the frontend we use React.js, Tailwind CSS, WebRTC, Chart.js, and face-api.js.
+
+The backend is developed using Node.js, Express.js, Socket.io, JWT authentication, and REST APIs.
+
+MongoDB stores the data, Cloudinary stores images, jsPDF generates reports, and Nodemailer sends emails.
+
+Slide 8 – Key Features
+
+What to say:
+
+Some important features of our project are:
+
+Live face detection using AI.
+Tab-switch detection.
+Randomized questions for every student.
+Instant automatic grading for objective questions.
+AI-powered evaluation of descriptive answers.
+PDF violation reports.
+Analytics dashboard.
+Role-based access for students, proctors, and admins.
+
+These features make the examination process more secure and transparent.
+
+Slide 9 – Expected Outcomes & Future Scope
+
+What to say:
+
+By completing this project, we expect to build a fully functional online examination platform with AI-based monitoring.
+
+In the future, we can improve it by adding gaze tracking, voice detection, more advanced AI evaluation using large language models, a mobile application, ERP integration, and blockchain-based certificates.
+
+Slide 10 – Conclusion
+
+What to say:
+
+To conclude, our project solves a real-world problem by making online examinations secure, fair, and automated.
+
+It combines modern web technologies with AI to improve the examination experience for both students and institutions.
+
+Thank you for listening. We would be happy to answer any questions
