@@ -5,6 +5,10 @@ export const isValidEmail = (email) => {
     return /^\S+@\S+\.\S+$/.test(email);
 };
 
+export const isBvmEmail = (email) => {
+    return /^[a-zA-Z0-9._%+-]+@bvm?engineering\.ac\.in$/i.test(email);
+};
+
 /**
  * Validate password strength
  */
@@ -34,7 +38,9 @@ export const validateRegisterForm = ({ name, email, password, confirmPassword })
     if (!isRequired(email)) {
         errors.email = 'Email is required';
     } else if (!isValidEmail(email)) {
-        errors.email = 'Please enter a valid email';
+        errors.email = 'Please enter a valid email address';
+    } else if (!isBvmEmail(email)) {
+        errors.email = 'Email must end with @bvmengineering.ac.in';
     }
 
     if (!isRequired(password)) {

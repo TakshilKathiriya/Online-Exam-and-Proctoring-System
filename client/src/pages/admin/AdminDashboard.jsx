@@ -1,53 +1,85 @@
+import React from 'react';
 import useAuth from '../../hooks/useAuth';
-import '../Dashboard.css';
+import Card from '../../components/common/Card';
+import Button from '../../components/common/Button';
+import { useNavigate } from 'react-router-dom';
 
 const AdminDashboard = () => {
-    const { user, logout } = useAuth();
+    const { user } = useAuth();
+    const navigate = useNavigate();
 
     return (
-        <div className="dashboard" id="admin-dashboard">
-            <div className="dashboard__header">
-                <div>
-                    <h1>Admin Dashboard</h1>
-                    <p className="dashboard__subtitle">
-                        Welcome back, <strong>{user?.name}</strong>
+        <div className="admin-dashboard-container" id="admin-dashboard">
+            <div style={{ marginBottom: '2rem' }}>
+                <h1 style={{ fontSize: '1.875rem', fontWeight: '800', margin: '0 0 0.25rem' }}>Admin Dashboard</h1>
+                <p style={{ color: 'var(--text-secondary)', margin: 0 }}>
+                    Welcome back, <strong>{user?.name}</strong>. Manage registered users, proctor accounts, and audit logs.
+                </p>
+            </div>
+
+            <div className="dashboard__content" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
+                <Card variant="accent" title="User Management" subtitle="Manage students, proctors & admins">
+                    <div style={{ fontSize: '2.5rem', fontWeight: '800', margin: '1rem 0', color: 'var(--primary-light)' }}>
+                        148
+                    </div>
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '1.25rem' }}>
+                        12 Active Right Now
                     </p>
-                </div>
-                <button className="dashboard__logout" onClick={logout} id="admin-logout-btn">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                        <polyline points="16 17 21 12 16 7" />
-                        <line x1="21" y1="12" x2="9" y2="12" />
-                    </svg>
-                    Logout
-                </button>
+                    <Button variant="primary" size="sm" onClick={() => navigate('/admin/users')}>
+                        Manage Users
+                    </Button>
+                </Card>
+
+                <Card title="Proctors & Staff" subtitle="Active proctor accounts">
+                    <div style={{ fontSize: '2.5rem', fontWeight: '800', margin: '1rem 0' }}>
+                        12
+                    </div>
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '1.25rem' }}>
+                        All proctors active
+                    </p>
+                    <Button variant="secondary" size="sm" onClick={() => navigate('/admin/users')}>
+                        View Proctors
+                    </Button>
+                </Card>
+
+                <Card title="System Proctor Logs" subtitle="AI & Human violation flags">
+                    <div style={{ fontSize: '2.5rem', fontWeight: '800', margin: '1rem 0', color: 'var(--danger)' }}>
+                        23
+                    </div>
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '1.25rem' }}>
+                        5 Flagged for Review
+                    </p>
+                    <Button variant="outline" size="sm" onClick={() => navigate('/admin/users')}>
+                        View Related Users
+                    </Button>
+                </Card>
             </div>
-            <div className="dashboard__content">
-                <div className="dashboard__card dashboard__card--accent">
-                    <div className="dashboard__card-icon">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                        </svg>
+
+            <Card title="Recent Activity Logs">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.5rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.75rem', borderBottom: '1px solid var(--border)' }}>
+                        <div>
+                            <p style={{ margin: 0, fontWeight: '600' }}>Chemistry Final Exam Scheduled</p>
+                            <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)' }}>By Proctor Smith</p>
+                        </div>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>10 mins ago</span>
                     </div>
-                    <h3>Admin Panel</h3>
-                    <p>Manage users, exams, and system settings. Full analytics coming in Task 9.</p>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.75rem', borderBottom: '1px solid var(--border)' }}>
+                        <div>
+                            <p style={{ margin: 0, fontWeight: '600' }}>Student "Alice" registered</p>
+                            <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)' }}>New account approval auto-granted</p>
+                        </div>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>2 hours ago</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <div>
+                            <p style={{ margin: 0, fontWeight: '600' }}>AI Violation alert triggered</p>
+                            <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)' }}>Multiple faces detected during Math Midterm</p>
+                        </div>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>5 hours ago</span>
+                    </div>
                 </div>
-                <div className="dashboard__card">
-                    <h4>Quick Info</h4>
-                    <div className="dashboard__info">
-                        <span>Role</span>
-                        <span className="dashboard__badge dashboard__badge--admin">Admin</span>
-                    </div>
-                    <div className="dashboard__info">
-                        <span>Email</span>
-                        <span>{user?.email}</span>
-                    </div>
-                    <div className="dashboard__info">
-                        <span>Member since</span>
-                        <span>{user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}</span>
-                    </div>
-                </div>
-            </div>
+            </Card>
         </div>
     );
 };

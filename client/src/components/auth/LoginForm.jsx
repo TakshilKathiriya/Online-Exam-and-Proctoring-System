@@ -89,7 +89,7 @@ const LoginForm = ({ onSubmit, loading, error }) => {
                         placeholder="Enter your password"
                         value={formData.password}
                         onChange={handleChange}
-                        autoComplete="current-password"
+                        autoComplete="off"
                     />
                     <button
                         type="button"

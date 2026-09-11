@@ -17,35 +17,6 @@ const handleValidationErrors = (req, res, next) => {
 };
 
 /**
- * Validation rules for user registration
- */
-const validateRegister = [
-    body('name')
-        .trim()
-        .notEmpty()
-        .withMessage('Name is required')
-        .isLength({ max: 50 })
-        .withMessage('Name cannot exceed 50 characters'),
-    body('email')
-        .trim()
-        .notEmpty()
-        .withMessage('Email is required')
-        .isEmail()
-        .withMessage('Please provide a valid email')
-        .normalizeEmail(),
-    body('password')
-        .notEmpty()
-        .withMessage('Password is required')
-        .isLength({ min: 6 })
-        .withMessage('Password must be at least 6 characters'),
-    body('role')
-        .optional()
-        .isIn(['student', 'proctor', 'admin'])
-        .withMessage('Role must be student, proctor, or admin'),
-    handleValidationErrors,
-];
-
-/**
  * Validation rules for user login
  */
 const validateLogin = [
@@ -55,7 +26,7 @@ const validateLogin = [
         .withMessage('Email is required')
         .isEmail()
         .withMessage('Please provide a valid email')
-        .normalizeEmail(),
+        .toLowerCase(),
     body('password').notEmpty().withMessage('Password is required'),
     handleValidationErrors,
 ];
@@ -73,8 +44,7 @@ const validateUpdateProfile = [
         .optional()
         .trim()
         .isEmail()
-        .withMessage('Please provide a valid email')
-        .normalizeEmail(),
+        .withMessage('Please provide a valid email'),
     handleValidationErrors,
 ];
 
@@ -104,8 +74,7 @@ const validateAdminUpdateUser = [
         .optional()
         .trim()
         .isEmail()
-        .withMessage('Please provide a valid email')
-        .normalizeEmail(),
+        .withMessage('Please provide a valid email'),
     body('role')
         .optional()
         .isIn(['student', 'proctor', 'admin'])
@@ -114,11 +83,69 @@ const validateAdminUpdateUser = [
     handleValidationErrors,
 ];
 
+/**
+ * Validation rules for sending registration OTP
+ */
+const validateSendOTP = [
+    body('name')
+        .trim()
+        .notEmpty()
+        .withMessage('Name is required')
+        .isLength({ max: 50 })
+        .withMessage('Name cannot exceed 50 characters'),
+    body('email')
+        .trim()
+        .notEmpty()
+        .withMessage('Email is required')
+        .isEmail()
+        .withMessage('Please provide a valid email address'),
+    body('role')
+        .optional()
+        .isIn(['student', 'proctor'])
+        .withMessage('Role must be student or proctor'),
+    handleValidationErrors,
+];
+
+/**
+ * Validation rules for verifying OTP
+ */
+const validateVerifyOTP = [
+    body('email')
+        .trim()
+        .notEmpty()
+        .withMessage('Email is required')
+        .isEmail()
+        .withMessage('Please provide a valid email'),
+    body('otp')
+        .trim()
+        .notEmpty()
+        .withMessage('OTP is required')
+        .isLength({ min: 6, max: 6 })
+        .withMessage('OTP must be 6 digits')
+        .isNumeric()
+        .withMessage('OTP must be numeric'),
+    handleValidationErrors,
+];
+
+/**
+ * Validation rules for setting password (Google users)
+ */
+const validateSetPassword = [
+    body('password')
+        .notEmpty()
+        .withMessage('Password is required')
+        .isLength({ min: 6 })
+        .withMessage('Password must be at least 6 characters'),
+    handleValidationErrors,
+];
+
 module.exports = {
     handleValidationErrors,
-    validateRegister,
     validateLogin,
     validateUpdateProfile,
     validateChangePassword,
     validateAdminUpdateUser,
+    validateSendOTP,
+    validateVerifyOTP,
+    validateSetPassword,
 };

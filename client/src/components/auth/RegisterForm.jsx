@@ -2,18 +2,16 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { validateRegisterForm } from '../../utils/validators';
 import { ROLES, ROLE_LABELS } from '../../utils/constants';
+import GoogleAuthButton from './GoogleAuthButton';
 import './AuthForms.css';
 
 const RegisterForm = ({ onSubmit, loading, error }) => {
     const [formData, setFormData] = useState({
         name: '',
         email: '',
-        password: '',
-        confirmPassword: '',
         role: ROLES.STUDENT,
     });
     const [fieldErrors, setFieldErrors] = useState({});
-    const [showPassword, setShowPassword] = useState(false);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -25,14 +23,18 @@ const RegisterForm = ({ onSubmit, loading, error }) => {
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        const errors = validateRegisterForm(formData);
+        const errors = {};
+        if (!formData.name || !formData.name.trim()) errors.name = 'Name is required';
+        if (!formData.email || !formData.email.trim()) errors.email = 'Email is required';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) errors.email = 'Please enter a valid email address';
+        if (!/^[a-zA-Z0-9._%+-]+@bvm?engineering\.ac\.in$/i.test(formData.email)) errors.email = 'Email must end with @bvmengineering.ac.in';
+
         if (Object.keys(errors).length > 0) {
             setFieldErrors(errors);
             return;
         }
         setFieldErrors({});
-        const { confirmPassword, ...submitData } = formData;
-        onSubmit(submitData);
+        onSubmit(formData);
     };
 
     return (
@@ -116,70 +118,15 @@ const RegisterForm = ({ onSubmit, loading, error }) => {
                         value={formData.role}
                         onChange={handleChange}
                     >
-                        {Object.values(ROLES).map((role) => (
-                            <option key={role} value={role}>
-                                {ROLE_LABELS[role]}
-                            </option>
-                        ))}
+                        {Object.values(ROLES)
+                            .filter((role) => role !== ROLES.ADMIN)
+                            .map((role) => (
+                                <option key={role} value={role}>
+                                    {ROLE_LABELS[role]}
+                                </option>
+                            ))}
                     </select>
                 </div>
-            </div>
-
-            <div className="auth-form__field">
-                <label htmlFor="register-password">Password</label>
-                <div className="auth-form__input-wrapper">
-                    <svg className="auth-form__input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                    </svg>
-                    <input
-                        type={showPassword ? 'text' : 'password'}
-                        id="register-password"
-                        name="password"
-                        placeholder="Create a password"
-                        value={formData.password}
-                        onChange={handleChange}
-                        autoComplete="new-password"
-                    />
-                    <button
-                        type="button"
-                        className="auth-form__toggle-password"
-                        onClick={() => setShowPassword(!showPassword)}
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                        {showPassword ? (
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                                <line x1="1" y1="1" x2="23" y2="23" />
-                            </svg>
-                        ) : (
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                <circle cx="12" cy="12" r="3" />
-                            </svg>
-                        )}
-                    </button>
-                </div>
-                {fieldErrors.password && <span className="auth-form__field-error">{fieldErrors.password}</span>}
-            </div>
-
-            <div className="auth-form__field">
-                <label htmlFor="register-confirm-password">Confirm Password</label>
-                <div className="auth-form__input-wrapper">
-                    <svg className="auth-form__input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    </svg>
-                    <input
-                        type={showPassword ? 'text' : 'password'}
-                        id="register-confirm-password"
-                        name="confirmPassword"
-                        placeholder="Confirm your password"
-                        value={formData.confirmPassword}
-                        onChange={handleChange}
-                        autoComplete="new-password"
-                    />
-                </div>
-                {fieldErrors.confirmPassword && <span className="auth-form__field-error">{fieldErrors.confirmPassword}</span>}
             </div>
 
             <button
@@ -194,6 +141,12 @@ const RegisterForm = ({ onSubmit, loading, error }) => {
                     'Create Account'
                 )}
             </button>
+
+            <div className="auth-form__divider">
+                <span>OR</span>
+            </div>
+
+            <GoogleAuthButton role={formData.role} label="Sign up with Google" />
 
             <p className="auth-form__footer">
                 Already have an account?{' '}

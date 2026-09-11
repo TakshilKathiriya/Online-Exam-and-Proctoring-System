@@ -1,232 +1,460 @@
 # 🏗️ Online Exam & Proctoring System — Build Plan
 
-> 10 sequential tasks. Each task builds on the previous one. Complete them in order.
+> **10 sequential tasks.** Each task builds on the previous one. Follow the order strictly.
+> ✅ = Completed | 🔄 = In Progress | ⬜ = Not Started
 
 ---
 
-## Task 1: Backend Foundation & Server Setup
-**Goal:** Get the Express server running with MongoDB connected.
+## ✅ Task 1: Backend Foundation & Server Setup
+**Status: DONE**
 
-**Files to work on:**
-- `server/server.js` — Express app, middleware setup (cors, helmet, morgan, cookie-parser)
-- `server/config/db.js` — MongoDB connection using Mongoose
-- `server/.env.example` — Environment variables template
-- `server/.gitignore` — Ignore node_modules, .env
-- `server/utils/apiResponse.js` — Standardized `sendSuccess()`, `sendError()`, `sendPaginated()` helpers
-- `server/utils/asyncHandler.js` — Async wrapper to avoid try/catch in controllers
-- `server/utils/constants.js` — App-wide constants (roles, statuses, violation types, grades)
-- `server/middleware/errorHandler.js` — Global error handler (Mongoose errors, JWT errors, etc.)
-- `server/middleware/rateLimiter.js` — Rate limiting (global, auth, API)
+**Goal:** Express server running, MongoDB connected, all middleware and utilities in place.
 
-**Done when:** `npm run dev` starts the server, connects to MongoDB, and `GET /api/v1/health` returns `{ success: true }`.
+**Files completed:**
+- `server/server.js` — Express app, CORS, helmet, morgan, cookie-parser, rate limiting
+- `server/config/db.js` — MongoDB connection + auto-seeds single admin on startup
+- `server/.env` / `server/.env.example` — Environment variables
+- `server/utils/apiResponse.js` — Standardized `sendSuccess()` / `sendError()` helpers
+- `server/utils/asyncHandler.js` — Async wrapper to eliminate try/catch boilerplate
+- `server/utils/constants.js` — App-wide constants (ROLES, EXAM_STATUS, etc.)
+- `server/middleware/errorHandler.js` — Global error handler (Mongoose, JWT, validation errors)
+- `server/middleware/rateLimiter.js` — Global (100/15min) + Auth (10/15min) rate limiters
+
+**Done when:** `GET /api/v1/health` returns `{ success: true }` ✅
 
 ---
 
-## Task 2: Authentication System (Backend + Frontend)
-**Goal:** Users can register, login, logout with JWT. Role-based route protection works.
+## ✅ Task 2: Authentication System (Backend + Frontend)
+**Status: DONE**
+
+**Goal:** Two-step email OTP registration → Set Password → Login with JWT. Role-based route protection. Google OAuth support.
+
+**Registration flow implemented:**
+1. `POST /register/send-otp` — Validates input, saves to `PendingRegistration` (TTL 10 min), sends OTP via email
+2. `POST /register/verify-otp` — Verifies OTP, creates `User` in DB, issues JWT
+3. `POST /set-password` — Sets password, flips `authProvider` to `local`
 
 **Backend files:**
-- `server/models/User.js` — User schema (name, email, password, role, avatar, faceReference)
-- `server/controllers/authController.js` — register, login, logout, getMe, updateProfile, changePassword
-- `server/controllers/userController.js` — Admin CRUD: getUsers, getUser, updateUser, deleteUser
-- `server/routes/authRoutes.js` — Auth routes (public + protected)
+- `server/models/User.js` — Schema: name, email, password (bcrypt), role, authProvider, isVerified, isApproved, isActive, lastLogin
+- `server/models/PendingRegistration.js` — Temp OTP store with TTL auto-expiry (10 min)
+- `server/controllers/authController.js` — sendRegistrationOTP, verifyRegistrationOTP, resendOTP, login, setPassword, logout, getMe, updateProfile, changePassword
+- `server/controllers/googleAuthController.js` — Google OAuth flow (initiate + callback)
+- `server/controllers/userController.js` — Admin CRUD: getUsers, updateUser, deleteUser, approve/suspend
+- `server/routes/authRoutes.js` — All auth routes (public + protected)
 - `server/routes/userRoutes.js` — User management routes (admin only)
-- `server/middleware/auth.js` — `protect` (JWT verification) + `authorize` (role check)
-- `server/middleware/validate.js` — Input validation using express-validator
+- `server/middleware/auth.js` — `protect` (JWT) + `authorize` (role check)
+- `server/middleware/validate.js` — Input validation (express-validator)
+- `server/utils/emailService.js` — Nodemailer OTP emails via Gmail SMTP
+- `server/utils/googleOAuth.js` — Google token verification
 
 **Frontend files:**
-- `client/src/services/api.js` — Axios instance with base URL and interceptors
-- `client/src/services/authService.js` — login, register, logout, getMe API calls
-- `client/src/context/AuthContext.jsx` — Auth state, login/logout functions, user data
+- `client/src/services/api.js` — Axios instance with base URL + auth interceptors
+- `client/src/services/authService.js` — sendOTP, verifyOTP, resendOTP, login, logout, getMe
+- `client/src/context/AuthContext.jsx` — Auth state, all auth actions
 - `client/src/hooks/useAuth.js` — Hook to consume AuthContext
-- `client/src/components/auth/LoginForm.jsx` — Login form UI
-- `client/src/components/auth/RegisterForm.jsx` — Register form UI
-- `client/src/components/auth/ProtectedRoute.jsx` — Route guard (redirect if not logged in / wrong role)
-- `client/src/pages/auth/LoginPage.jsx` — Login page
-- `client/src/pages/auth/RegisterPage.jsx` — Register page
-- `client/src/App.jsx` — React Router setup with protected routes
-- `client/src/utils/constants.js` — Frontend constants (roles, API URL)
-- `client/src/utils/validators.js` — Form validation helpers
+- `client/src/components/auth/LoginForm.jsx` — Login form
+- `client/src/components/auth/RegisterForm.jsx` — Register form (name, email, role — no password)
+- `client/src/components/auth/GoogleAuthButton.jsx` — Google OAuth trigger
+- `client/src/components/auth/ProtectedRoute.jsx` — Route guard (auth + role + approval check)
+- `client/src/pages/auth/LoginPage.jsx`
+- `client/src/pages/auth/RegisterPage.jsx`
+- `client/src/pages/auth/VerifyEmailPage.jsx` — OTP input with 6-digit boxes + resend
+- `client/src/pages/auth/SetPasswordPage.jsx` — Password setup after OTP verification
+- `client/src/pages/auth/GoogleCallbackPage.jsx` — OAuth callback handler
 
-**Done when:** Users can register with a role (student/proctor/admin), login, and get redirected to their respective dashboard route. Logout clears the session.
+**Done when:** ✅ Full registration → OTP email → verify → set password → login → JWT session. Google OAuth working. Admin seeded on startup.
 
 ---
 
-## Task 3: Layout & Dashboard Shells
+## ✅ Task 3: Layout & Dashboard Shells
+**Status: DONE**
+
 **Goal:** Role-based dashboards with navigation. Each role sees different UI.
 
-**Files to work on:**
-- `client/src/components/layout/Navbar.jsx` — Top navigation bar (logo, user menu, logout)
-- `client/src/components/layout/Sidebar.jsx` — Side navigation (different links per role)
+**Files completed:**
+- `client/src/components/layout/Navbar.jsx` — Top bar: logo, user menu, logout
+- `client/src/components/layout/Sidebar.jsx` — Role-aware navigation links
 - `client/src/components/layout/Footer.jsx` — Footer
-- `client/src/components/layout/DashboardLayout.jsx` — Wrapper: Sidebar + Navbar + content area
-- `client/src/components/common/Button.jsx` — Reusable button component
-- `client/src/components/common/Input.jsx` — Reusable input component
-- `client/src/components/common/Modal.jsx` — Reusable modal component
-- `client/src/components/common/Loader.jsx` — Loading spinner
-- `client/src/components/common/Card.jsx` — Reusable card component
-- `client/src/components/common/Alert.jsx` — Toast/alert notifications
+- `client/src/components/layout/DashboardLayout.jsx` — Shell: Sidebar + Navbar + main content
+- `client/src/components/common/{Button, Input, Modal, Loader, Card, Alert}.jsx` — Reusable UI atoms
 - `client/src/pages/admin/AdminDashboard.jsx` — Admin dashboard shell
 - `client/src/pages/student/StudentDashboard.jsx` — Student dashboard shell
 - `client/src/pages/proctor/ProctorDashboard.jsx` — Proctor dashboard shell
+- `client/src/pages/proctor/ProctorPendingPage.jsx` — Pending approval screen for proctors
 - `client/src/pages/shared/NotFound.jsx` — 404 page
 - `client/src/pages/shared/Unauthorized.jsx` — 403 page
-- `client/src/index.css` — Global styles, design system, variables
+- `client/src/index.css` — Full design system (CSS variables, dark theme, animations)
 
-**Done when:** After login, each role sees their dashboard with working sidebar navigation, navbar with user info, and a polished UI. 404 and 403 pages work.
+**Done when:** ✅ After login, each role sees their dashboard with working sidebar navigation, polished dark UI, and all shared pages working.
 
 ---
 
-## Task 4: Exam Management (Admin CRUD)
-**Goal:** Admins can create, edit, delete, and publish exams with questions.
+## ✅ Task 4: Exam Management (Proctor Creates Exams)
+**Status: COMPLETED**
+
+**Goal:** Proctors create and manage their own exams with questions (MCQ + descriptive), save as draft, and publish. Admin has a read-only oversight view of all exams across the system.
+
+**Role responsibilities:**
+- **Proctor** — create, edit, delete, publish their own exams and questions
+- **Admin** — view all exams system-wide, can forcefully delete/unpublish any exam
+- **Student** — read-only: sees published exams assigned to them
 
 **Backend files:**
-- `server/models/Exam.js` — Exam schema (title, subject, duration, totalMarks, scheduledAt, settings, status)
-- `server/models/Question.js` — Question schema (type: mcq/descriptive, options, referenceAnswer, marks)
-- `server/controllers/examController.js` — createExam, getExams, getExam, updateExam, deleteExam, publishExam
-- `server/controllers/questionController.js` — addQuestion, getQuestions, updateQuestion, deleteQuestion
-- `server/routes/examRoutes.js` — Exam routes
-- `server/routes/questionRoutes.js` — Question routes (nested under exams)
+- `server/models/Exam.js` — Already exists: title, subject, code, duration, totalMarks, passingMarks, startTime, endTime, status (`draft` → `published` → `ongoing` → `completed`), proctoringRules, `createdBy` (ref: User with role `proctor`)
+- `server/models/Question.js` — NEW: type (`mcq`/`descriptive`), questionText, options[], correctAnswer, referenceAnswer, marks, examId
+- `server/controllers/examController.js` — Already started; update `authorize` guards:
+  - `createExam`, `updateExam`, `deleteExam`, `publishExam` — `proctor` only (own exams)
+  - `getExams` — `proctor` sees their own; `admin` sees all
+  - `getExam` — `proctor` (owner) + `admin` + `student` (if published)
+- `server/controllers/questionController.js` — NEW: addQuestion, getQuestions, updateQuestion, deleteQuestion, reorderQuestions — `proctor` (owner) only
+- `server/routes/examRoutes.js` — Already exists; enforce `authorize('proctor', 'admin')` per action
+- `server/routes/questionRoutes.js` — NEW: nested under `/exams/:examId/questions`, `proctor` only
 
 **Frontend files:**
-- `client/src/services/examService.js` — Exam API calls
-- `client/src/pages/admin/ManageExams.jsx` — List all exams with status, search, filters
-- `client/src/pages/admin/CreateExam.jsx` — Multi-step form: exam details → add questions → review → publish
-- `client/src/components/exam/ExamForm.jsx` — Exam detail form (title, subject, duration, settings)
-- `client/src/components/exam/QuestionForm.jsx` — Add MCQ or descriptive question form
-- `client/src/components/exam/ExamCard.jsx` — Exam card for listing
+- `client/src/services/examService.js` — getExams, createExam, updateExam, deleteExam, publishExam API calls
+- `client/src/pages/proctor/ManageExams.jsx` — NEW: Proctor's own exam list with status badges, create button, edit/delete/publish actions
+- `client/src/pages/proctor/CreateExam.jsx` — NEW: 3-step wizard for proctor: (1) exam details, (2) add questions, (3) review & publish
+- `client/src/pages/admin/ManageExams.jsx` — Admin oversight view: all exams across all proctors, read-only with force-delete option
+- `client/src/components/exam/ExamForm.jsx` — Step 1 form: title, subject, duration, marks, schedule, proctoring settings
+- `client/src/components/exam/QuestionForm.jsx` — Step 2 form: MCQ (4 options + correct answer) or descriptive (reference answer)
+- `client/src/components/exam/ExamCard.jsx` — Exam tile with status badge, creator name, date, action buttons
 
-**Done when:** Admin can create an exam, add MCQ + descriptive questions (with reference answers), save as draft, and publish. Exam list shows all exams with status badges.
+**Done when:** Proctor can create an exam with ≥1 question, save as draft, and publish. Admin can view all exams. Published exams are visible to students.
 
 ---
 
-## Task 5: Exam Taking Flow (Student)
-**Goal:** Students can browse exams, start an exam, answer questions, and submit.
+## ⬜ Task 5: Exam Taking Flow (Student — NPTEL-Style Interface)
+**Status: NOT STARTED**
+
+**Goal:** Students browse available exams and take them in a fully-featured, NPTEL/competitive-exam style interface: fixed header with live timer, one-question-at-a-time display, question navigation grid with visual states, anti-cheat monitoring indicators, and a confirmation-based submit flow.
+
+---
+
+### 5A — Backend
 
 **Backend files:**
-- `server/models/Submission.js` — Submission schema (student, exam, answers, scores, timing, status)
-- `server/controllers/submissionController.js` — startExam, saveAnswer, submitExam, getSubmission, getMySubmissions
-- `server/routes/submissionRoutes.js` — Submission routes
+- `server/models/Submission.js` — NEW:
+  - `studentId` (ref: User), `examId` (ref: Exam)
+  - `answers: [{ questionId, type, response (String|Number|Array), savedAt }]`
+  - `questionStates: [{ questionId, status: 'unvisited'|'unanswered'|'answered'|'marked'|'answered-marked' }]`
+  - `totalScore`, `percentage`, `gradeLetter`
+  - `status: 'in-progress'|'submitted'|'graded'`
+  - `startedAt`, `submittedAt`, `timeSpent` (seconds), `tabSwitchCount`, `fullscreenExitCount`
 
-**Frontend files:**
-- `client/src/services/submissionService.js` — Submission API calls
-- `client/src/context/ExamContext.jsx` — Active exam state (current question, answers, time left)
-- `client/src/pages/student/AvailableExams.jsx` — List of published exams student can take
-- `client/src/pages/student/TakeExam.jsx` — Full exam-taking interface
-- `client/src/components/exam/ExamTimer.jsx` — Countdown timer with auto-submit
-- `client/src/components/exam/QuestionDisplay.jsx` — Render MCQ or descriptive question
-- `client/src/hooks/useTimer.js` — Timer hook with countdown logic
-- `client/src/utils/helpers.js` — Time formatting, shuffle array, etc.
+- `server/controllers/submissionController.js` — NEW:
+  - `startExam` — create new submission, enforce one-per-student-per-exam guard, return exam + questions (shuffled if configured)
+  - `saveAnswer` — upsert a single answer by questionId, update questionState, timestamp
+  - `updateQuestionState` — update state (answered, marked, visited) for a question
+  - `submitExam` — calculate score (MCQ auto-grade), set status = submitted, save timeSpent
+  - `getMySubmissions` — student's own history
+  - `getSubmissionById` — detail for review/results page
+  - `getExamSubmissions` — proctor/admin: all submissions for an exam
 
-**Done when:** Student sees available exams, clicks "Start", gets a timer + question navigation panel, can answer MCQ (select option) and descriptive (text area), auto-saves answers, and can submit. Auto-submits on timer expiry.
+- `server/routes/submissionRoutes.js` — NEW nested routes:
+  - `POST   /submissions/start/:examId` — start exam
+  - `PUT    /submissions/:submissionId/answer` — save answer
+  - `PUT    /submissions/:submissionId/state` — update question state
+  - `PUT    /submissions/:submissionId/submit` — final submit
+  - `GET    /submissions/my` — student's submissions
+  - `GET    /submissions/:submissionId` — single submission detail
+  - `GET    /submissions/exam/:examId` — all for an exam (proctor/admin)
 
 ---
 
-## Task 6: AI Proctoring (Face Detection + Tab Switch)
-**Goal:** During exams, webcam monitors the student. Violations are detected and logged.
+### 5B — Frontend Components
+
+**Services:**
+- `client/src/services/submissionService.js` — `startExam`, `saveAnswer`, `updateQuestionState`, `submitExam`, `getMySubmissions`, `getSubmissionById`
+
+**Pages:**
+- `client/src/pages/student/AvailableExams.jsx` — REPLACE placeholder:
+  - Fetch published, non-expired exams
+  - Show exam cards: title, subject, duration, start/end time, question count, total marks
+  - "Start Exam" button → confirm instructions modal → navigate to TakeExam
+
+- `client/src/pages/student/TakeExam.jsx` — FULL EXAM INTERFACE (fullscreen, no sidebar/navbar):
+  - Fixed top header
+  - Left: question display area
+  - Right: question navigation sidebar (sticky)
+  - Bottom: navigation controls bar
+
+**Hooks:**
+- `client/src/hooks/useExamTimer.js` — countdown from `duration` minutes; persists remaining time in sessionStorage (survives refresh); calls `onExpire` callback at 0; exposes `{ timeRemaining, isWarning, isCritical }` (`isWarning` < 5 min, `isCritical` < 1 min)
+- `client/src/hooks/useAntiCheat.js` — detects tab switch (Page Visibility API), fullscreen exit, copy-paste attempts; increments counts; calls `onViolation(type)` callback; returns `{ tabSwitchCount, fullscreenExitCount, isFullscreen }`
+
+**Sub-components inside TakeExam:**
+
+- `client/src/components/exam/ExamHeader.jsx` — fixed top bar:
+  - Exam name, subject
+  - Student name + roll number
+  - Duration label
+  - Live countdown timer (color-coded: green → yellow warning → red critical)
+  - Fullscreen indicator icon + re-enter fullscreen button
+  - Monitoring status badge (🟢 Monitored)
+  - `Submit Exam` primary button
+
+- `client/src/components/exam/QuestionPanel.jsx` — question display card:
+  - `Question N of Total` label
+  - Question text (supports markdown/HTML)
+  - Question type rendering:
+    - `mcq` — radio buttons (A/B/C/D)
+    - `msq` (multiple-select) — checkboxes
+    - `numerical` — number input field
+    - `truefalse` — True / False radio pair
+    - `descriptive` — textarea
+  - Answers auto-saved to local state on change
+  - `Clear Response` link button below options
+
+- `client/src/components/exam/NavigationPanel.jsx` — right sidebar:
+  - Student name + avatar initial
+  - Legend: Unvisited | Unanswered | Answered | Marked | Answered+Marked
+  - Scrollable grid of question number buttons, each styled by `questionState`
+  - Click any number → jump to that question
+
+- `client/src/components/exam/ExamControls.jsx` — fixed bottom bar:
+  - `← Previous`
+  - `Mark for Review & Next`
+  - `Clear Response`
+  - `Save & Next →`
+  - `→ Next` (navigate without saving)
+
+- `client/src/components/exam/InstructionsPanel.jsx` — collapsible panel shown before exam starts / accessible via ℹ️ button:
+  - Total questions, total marks, duration
+  - Negative marking info
+  - Allowed question types
+  - Can revisit questions: Yes/No
+  - Auto-submit on timer expiry warning
+  - Tab switch / fullscreen exit warning
+
+- `client/src/components/exam/AntiCheatOverlay.jsx` — non-blocking warning toast/overlay on violation:
+  - Tab switch warning: "You switched tabs. This has been recorded."
+  - Fullscreen exit warning: "Please return to fullscreen to continue."
+  - Violation count badge in header
+  - Does NOT block exam; only warns and counts
+
+- `client/src/components/exam/SubmitModal.jsx` — confirmation modal on `Submit Exam`:
+  - Summary table: Total | Answered | Unanswered | Marked for Review | Remaining Time
+  - Warning: "Submission is final and cannot be undone."
+  - `Cancel` + `Submit Exam` buttons
+  - After submit: disable all inputs, show exam-submitted confirmation screen with score (if auto-graded)
+
+---
+
+### 5C — Question State Visual System
+
+Each question number in the navigation panel must use a clearly distinct visual state:
+
+| State | Colour / Style |
+|---|---|
+| Unvisited | Grey outline |
+| Visited, unanswered | Red/orange fill |
+| Answered | Green fill |
+| Marked for review | Purple fill |
+| Answered + Marked | Green with purple dot overlay |
+| Current question | Blue ring / highlighted border |
+
+---
+
+### 5D — Timer Behavior
+
+- Normal (> 5 min remaining): green, calm display
+- Warning (≤ 5 min): yellow/amber, slightly pulsing
+- Critical (≤ 1 min): red, bold, fast pulse animation
+- At `00:00:00`: auto-call `submitExam` silently, show submitted screen
+
+---
+
+### 5E — UI Design Requirements
+
+- Style: professional academic portal (NPTEL / GATE / university-style), **light background** (not dark mode)
+- Fixed top header (height ~64px)
+- Fixed right sidebar (question navigation, width ~280px)
+- Scrollable left content area (question display)
+- Fixed bottom controls bar
+- Clean card-based question area with generous padding
+- Accessible: all buttons labelled, keyboard navigable
+- Mobile: collapse sidebar into a toggle-able drawer
+
+---
+
+**Done when:**
+- Student can start an exam from `AvailableExams`, get redirected to fullscreen `TakeExam`
+- Can answer MCQ / MSQ / Numerical / T-F / Descriptive questions
+- Answers auto-save on Save & Next; persist when navigating back
+- Question nav grid reflects correct visual state per question
+- Timer counts down, changes color, auto-submits at 0
+- Submit modal shows summary, submission recorded in DB
+- Anti-cheat violations counted and shown as non-blocking warnings
+- Confirmation screen shown after submit with score (if auto-gradeable)
+
+---
+
+## ⬜ Task 6: AI Proctoring (Face Detection + Behaviour Monitoring)
+**Status: NOT STARTED**
+
+**Goal:** During exams, webcam monitors student. Violations (no face, multiple faces, tab switch, fullscreen exit) are detected, logged, and trigger warnings/auto-submit.
 
 **Backend files:**
-- `server/models/Violation.js` — Violation schema (type, screenshot, severity, reviewed)
-- `server/controllers/violationController.js` — createViolation, getViolations, reviewViolation
-- `server/routes/violationRoutes.js` — Violation routes
-- `server/config/socket.js` — Socket.io setup for real-time violation alerts
-- `server/config/cloudinary.js` — Screenshot upload to Cloudinary
+- `server/models/Violation.js` — NEW: studentId, examId, submissionId, type (`no_face`/`multiple_faces`/`tab_switch`/`fullscreen_exit`/`copy_paste`), severity, screenshotUrl (base64 or URL), description, reviewed, createdAt
+- `server/controllers/violationController.js` — NEW: createViolation, getViolationsByExam, getViolationsByStudent, reviewViolation (mark as reviewed)
+- `server/routes/violationRoutes.js` — NEW: violation CRUD routes
+- Socket.io integration in `server/server.js` — Real-time violation broadcasting to proctors
 
 **Frontend files:**
-- `client/src/services/violationService.js` — Violation API calls
-- `client/src/context/SocketContext.jsx` — Socket.io connection management
-- `client/src/hooks/useSocket.js` — Hook to consume SocketContext
-- `client/src/hooks/useFaceDetection.js` — face-api.js integration (detect face count, match identity)
-- `client/src/hooks/useTabSwitch.js` — Page Visibility API + fullscreen detection
-- `client/src/components/proctor/WebcamMonitor.jsx` — Webcam stream display with face overlay
-- `client/src/components/proctor/FaceDetector.jsx` — Face detection logic component
-- `client/src/components/proctor/TabSwitchDetector.jsx` — Tab switch/fullscreen exit detector
-- `client/src/components/proctor/ViolationAlert.jsx` — Warning banner shown to student on violation
+- `client/src/services/violationService.js` — createViolation, getViolations
+- `client/src/context/SocketContext.jsx` — Socket.io connection (join exam room, listen for events)
+- `client/src/hooks/useSocket.js` — Consume SocketContext
+- `client/src/hooks/useFaceDetection.js` — `face-api.js` integration: detect face count, match against registered photo
+- `client/src/hooks/useTabSwitch.js` — Page Visibility API + fullscreen exit + copy-paste detection
+- `client/src/components/proctor/WebcamMonitor.jsx` — Webcam stream with face bounding box overlay
+- `client/src/components/proctor/FaceDetector.jsx` — Detection loop logic
+- `client/src/components/proctor/TabSwitchDetector.jsx` — Behaviour monitoring
+- `client/src/components/proctor/ViolationAlert.jsx` — Warning overlay shown to student on violation
+- Integrate into `TakeExam.jsx` — Mount all detectors, handle auto-submit on max violations
 
-**Done when:** During exam: webcam is active, face-api.js detects no-face/multiple-faces, tab switches are caught, violations are saved to DB with screenshots, student sees warnings, and auto-submit triggers if max violations exceeded.
+**Dependencies:** `face-api.js`, `socket.io-client` (client), `socket.io` (server)
 
----
-
-## Task 7: Proctor Live Monitoring Dashboard
-**Goal:** Proctors see real-time student activity and violations during an active exam.
-
-**Files to work on:**
-- `client/src/pages/proctor/ProctorDashboard.jsx` — List of assigned exams to monitor
-- `client/src/pages/proctor/MonitorExam.jsx` — Live monitoring view: student grid with status indicators, real-time violation feed
-- `client/src/pages/proctor/ViolationLogs.jsx` — All violation logs for an exam with filters, review actions
-
-**Done when:** Proctor sees a live dashboard with all students taking an exam. New violations appear in real-time via Socket.io. Proctor can review and flag violations.
+**Done when:** During exam: webcam is active, violations are detected and saved to DB with screenshots, student sees warnings, auto-submit triggers at violation limit (configurable per exam).
 
 ---
 
-## Task 8: Auto-Grading (MCQ) & AI Evaluation (Descriptive)
-**Goal:** MCQs are graded instantly. Descriptive answers are evaluated by AI for relevance, accuracy, and completeness.
+## ⬜ Task 7: Proctor Live Monitoring Dashboard
+**Status: NOT STARTED**
+
+**Goal:** Proctors see all active students in real-time. Violations appear instantly via Socket.io.
+
+**Frontend files:**
+- `client/src/pages/proctor/ProctorDashboard.jsx` — Update: list of assigned/active exams to monitor
+- `client/src/pages/proctor/MonitorExam.jsx` — Live monitoring: student grid with webcam thumbnails, status indicators (active/submitted/flagged), real-time violation feed
+- `client/src/pages/proctor/ViolationLogs.jsx` — Full violation log for an exam: filters by type/severity, review action, screenshot viewer
+
+**Backend updates:**
+- Add Socket.io rooms per exam: students join on exam start, proctors join on monitor page open
+- `violationController.js` — `reviewViolation`: mark violation as reviewed, add proctor notes
+- Analytics endpoint for per-exam student status summary
+
+**Done when:** Proctor sees a live dashboard with all students taking an exam. New violations pop in real-time. Proctor can click a violation to view the screenshot and mark it as reviewed.
+
+---
+
+## ⬜ Task 8: Auto-Grading & AI Evaluation
+**Status: NOT STARTED**
+
+**Goal:** MCQs graded instantly on submit. Descriptive answers evaluated by AI (OpenAI) with scores + written feedback.
 
 **Backend files:**
-- Update `server/controllers/submissionController.js` — MCQ auto-grading logic (compare selected option to correct answer)
-- Create AI evaluation logic — Call OpenAI API with question + reference answer + student answer → get score + feedback
-- Grade calculation — total score, percentage, grade letter, pass/fail
+- Update `server/controllers/submissionController.js`:
+  - `submitExam()` triggers grading pipeline immediately
+  - MCQ grading: compare `selectedOption` to `correctAnswer` → award marks
+  - Descriptive grading: call OpenAI GPT with question, referenceAnswer, studentAnswer → get score (0–marks) + feedback string
+  - Calculate: totalScore, percentage, gradeLetter (A/B/C/D/F), pass/fail
+- Add `server/utils/gradingEngine.js` — grading logic, isolated for testability
+- Add `OPENAI_API_KEY` to `.env`
 
 **Frontend files:**
-- `client/src/pages/student/MyResults.jsx` — Student's exam results with score breakdown
-- `client/src/pages/student/ExamReview.jsx` — Detailed per-question review (what they answered, correct answer, AI feedback)
-- `client/src/pages/admin/ExamResults.jsx` — Admin view of all submissions for an exam, with option to override AI scores
+- `client/src/services/submissionService.js` — Add getSubmissionResult, getExamResults
+- `client/src/pages/student/MyResults.jsx` — Student's exam history: score cards, pass/fail badges, date
+- `client/src/pages/student/ExamReview.jsx` — Per-question review: what they answered, correct answer, AI feedback, marks obtained
+- `client/src/pages/admin/ExamResults.jsx` — All submissions for an exam: table with score, grade, violations; admin can override AI score per question
 
-**Done when:** After submission: MCQs are graded instantly, descriptive answers get AI scores + written feedback, students see their results with per-question breakdown, admins can override AI scores.
+**Done when:** After submission: MCQs show immediate correct/wrong. Descriptive answers have AI scores + feedback (within seconds). Students can review their exam. Admin can override scores.
 
 ---
 
-## Task 9: Analytics Dashboard & PDF Reports
-**Goal:** Rich analytics for admins. Downloadable PDF reports.
+## ⬜ Task 9: Analytics Dashboard & PDF Reports
+**Status: NOT STARTED**
+
+**Goal:** Rich analytics for admin and students. Downloadable PDF reports.
 
 **Backend files:**
-- `server/controllers/analyticsController.js` — Dashboard stats (total exams, students, avg scores, violation trends, per-exam analytics)
-- `server/routes/analyticsRoutes.js` — Analytics routes
-- `server/utils/pdfGenerator.js` — Generate PDF violation reports and result reports using jsPDF
+- `server/controllers/analyticsController.js` — NEW:
+  - `getAdminStats` — total students, exams, active submissions, avg pass rate, violation counts
+  - `getExamAnalytics` — per-exam: score distribution histogram, pass/fail ratio, avg time, violation breakdown
+  - `getStudentStats` — per-student: exams taken, avg score, improvement trend
+- `server/routes/analyticsRoutes.js` — NEW: `/analytics` routes (admin only)
+- `server/utils/pdfGenerator.js` — NEW: PDF generation using `pdfkit` or `puppeteer`:
+  - Result report: student info + per-question breakdown + AI feedback
+  - Violation report: exam info + all violations with screenshots + proctor notes
 
 **Frontend files:**
-- `client/src/services/analyticsService.js` — Analytics API calls
-- `client/src/components/dashboard/StatsCard.jsx` — Stat card (icon + number + label)
-- `client/src/components/dashboard/Chart.jsx` — Chart.js wrapper (bar, pie, line charts)
-- `client/src/components/dashboard/RecentActivity.jsx` — Recent exams, submissions, violations feed
-- Update `client/src/pages/admin/AdminDashboard.jsx` — Full analytics: charts, stats, recent activity
-- Update `client/src/pages/student/StudentDashboard.jsx` — Student stats: exams taken, avg score, upcoming exams
+- `client/src/services/analyticsService.js` — Analytics and PDF download API calls
+- `client/src/components/dashboard/StatsCard.jsx` — Metric tile (number + label + trend icon)
+- `client/src/components/dashboard/Chart.jsx` — Chart.js wrappers (bar, pie, line)
+- `client/src/components/dashboard/RecentActivity.jsx` — Recent submissions/violations feed
+- Update `client/src/pages/admin/AdminDashboard.jsx` — Full analytics: stat grid, score charts, violation trends, recent activity
+- Update `client/src/pages/student/StudentDashboard.jsx` — Student metrics: exams taken, avg score, upcoming exams, progress graph
 
-**Done when:** Admin dashboard shows: total students, exams, avg scores, pass/fail charts, violation trends. PDF reports can be downloaded. Student dashboard shows their exam history and performance.
-
----
-
-## Task 10: Email Notifications, Polish & Deployment
-**Goal:** Email notifications, final UI polish, security hardening, and deployment.
-
-**Files to work on:**
-- `server/config/email.js` — Nodemailer transporter + sendEmail helper
-- Add email triggers: registration welcome, exam published notification, result available notification
-- Security: helmet headers, CORS lockdown, input sanitization, environment-specific configs
-- Responsive design audit across all pages
-- Loading states, error states, empty states across all pages
-- Performance: lazy loading routes, optimized images
-- Deploy: backend to Render/Railway, frontend to Vercel/Netlify, MongoDB Atlas
-
-**Done when:** Emails are sent on key events. All pages are responsive and polished. App is deployed and accessible online.
+**Done when:** Admin sees full system analytics with charts. Student sees their progress. PDF download works for results and violation reports.
 
 ---
 
-## 📊 Dependency Graph
+## ⬜ Task 10: Email Notifications, Polish & Deployment
+**Status: NOT STARTED**
+
+**Goal:** Email notifications on key events. Full UI polish. Security hardening. Production deployment.
+
+**Email triggers to add:**
+- Registration complete (welcome email)
+- Exam published → notify enrolled students
+- Submission graded → result available notification
+- Proctor approved/rejected by admin
+
+**Polish checklist:**
+- Responsive layout audit: all pages on mobile/tablet
+- Loading states on every async action
+- Empty states (no exams, no submissions, etc.)
+- Error boundaries and fallback UI
+- Form validation feedback improvements
+
+**Security hardening:**
+- Move admin password print out of logs (currently prints to console on startup)
+- Add OTP brute-force protection (attempt counter on `PendingRegistration`)
+- Rate limit per-user not just per-IP (JWT-aware limiting)
+- Input sanitization (`express-mongo-sanitize`, `xss-clean`)
+- HTTPS enforcement + `Strict-Transport-Security` header
+
+**Deployment:**
+- Backend → Render / Railway (set all `.env` vars as platform secrets)
+- Frontend → Vercel / Netlify (set `VITE_API_URL`)
+- MongoDB → already on Atlas ✅
+
+**Done when:** Emails send on key events. App is fully responsive and polished. All security hardening applied. Live URL accessible online.
+
+---
+
+## 📊 Task Dependency Graph
 
 ```mermaid
 graph LR
-    T1[Task 1: Server Setup] --> T2[Task 2: Auth System]
-    T2 --> T3[Task 3: Layout & Dashboards]
-    T3 --> T4[Task 4: Exam Management]
-    T4 --> T5[Task 5: Exam Taking]
-    T5 --> T6[Task 6: AI Proctoring]
-    T5 --> T8[Task 8: Grading & AI Eval]
-    T6 --> T7[Task 7: Proctor Dashboard]
-    T8 --> T9[Task 9: Analytics & Reports]
-    T7 --> T10[Task 10: Polish & Deploy]
+    T1["✅ Task 1: Server Setup"] --> T2["✅ Task 2: Auth + OTP"]
+    T2 --> T3["✅ Task 3: Layout & Dashboards"]
+    T3 --> T4["⬜ Task 4: Exam Management"]
+    T4 --> T5["⬜ Task 5: Exam Taking"]
+    T5 --> T6["⬜ Task 6: AI Proctoring"]
+    T5 --> T8["⬜ Task 8: Auto-Grading & AI Eval"]
+    T6 --> T7["⬜ Task 7: Proctor Live Monitor"]
+    T8 --> T9["⬜ Task 9: Analytics & PDF Reports"]
+    T7 --> T10["⬜ Task 10: Polish & Deploy"]
     T9 --> T10
 ```
 
 > [!IMPORTANT]
-> **Follow the sequence strictly.** Tasks 6 & 8 can be done in parallel (both depend on Task 5), but everything else is sequential. Tasks 7 and 9 feed into the final Task 10.
+> **Tasks 6 & 8 can run in parallel** — both depend only on Task 5 being done.
+> **Tasks 7 & 9 can run in parallel** — they feed into the final Task 10.
+> Everything else is strictly sequential.
+
+---
+
+## 📦 Tech Stack Reference
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19 + Vite, React Router v7, Axios, react-hot-toast |
+| Styling | Vanilla CSS (design system in `index.css`) |
+| Backend | Node.js + Express 5, Mongoose, JWT, bcryptjs |
+| Database | MongoDB Atlas |
+| Email | Nodemailer + Gmail SMTP (App Password) |
+| Auth | JWT cookies + Google OAuth 2.0 |
+| Proctoring | face-api.js, Page Visibility API, Socket.io |
+| AI Grading | OpenAI GPT API |
+| Deployment | Render (server) + Vercel (client) + MongoDB Atlas |

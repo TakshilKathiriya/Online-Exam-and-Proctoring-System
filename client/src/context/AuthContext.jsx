@@ -1,4 +1,4 @@
-import { createContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import authService from '../services/authService';
 
 export const AuthContext = createContext(null);
@@ -33,6 +33,46 @@ export const AuthProvider = ({ children }) => {
         loadUser();
     }, [loadUser]);
 
+    // Step 1: Send OTP for registration
+    const sendOTP = async (data) => {
+        try {
+            setError(null);
+            await authService.sendOTP(data);
+        } catch (err) {
+            const message = err.response?.data?.message || 'Failed to send OTP';
+            setError(message);
+            throw new Error(message);
+        }
+    };
+
+    // Step 2: Verify OTP and complete registration
+    const verifyOTP = async (data) => {
+        try {
+            setError(null);
+            const res = await authService.verifyOTP(data);
+            const { user: userData, token } = res.data.data;
+            localStorage.setItem('token', token);
+            setUser(userData);
+            return userData;
+        } catch (err) {
+            const message = err.response?.data?.message || 'OTP verification failed';
+            setError(message);
+            throw new Error(message);
+        }
+    };
+
+    // Resend OTP
+    const resendOTP = async (email) => {
+        try {
+            setError(null);
+            await authService.resendOTP({ email });
+        } catch (err) {
+            const message = err.response?.data?.message || 'Failed to resend OTP';
+            setError(message);
+            throw new Error(message);
+        }
+    };
+
     // Login
     const login = async (credentials) => {
         try {
@@ -44,22 +84,25 @@ export const AuthProvider = ({ children }) => {
             return userData;
         } catch (err) {
             const message = err.response?.data?.message || 'Login failed';
+            const extra = err.response?.data?.data || {};
             setError(message);
-            throw new Error(message);
+            const thrownError = new Error(message);
+            thrownError.needsPassword = !!extra.needsPassword;
+            throw thrownError;
         }
     };
 
-    // Register
-    const register = async (data) => {
+    // Set password (for Google-registered users)
+    const setPassword = async (password) => {
         try {
             setError(null);
-            const res = await authService.register(data);
+            const res = await authService.setPassword({ password });
             const { user: userData, token } = res.data.data;
             localStorage.setItem('token', token);
             setUser(userData);
             return userData;
         } catch (err) {
-            const message = err.response?.data?.message || 'Registration failed';
+            const message = err.response?.data?.message || 'Failed to set password';
             setError(message);
             throw new Error(message);
         }
@@ -82,7 +125,10 @@ export const AuthProvider = ({ children }) => {
         loading,
         error,
         login,
-        register,
+        sendOTP,
+        verifyOTP,
+        resendOTP,
+        setPassword,
         logout,
         loadUser,
         setError,
@@ -92,4 +138,13 @@ export const AuthProvider = ({ children }) => {
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
+export const useAuth = () => {
+    const context = useContext(AuthContext);
+    if (!context) {
+        throw new Error('useAuth must be used within an AuthProvider');
+    }
+    return context;
+};
+
 export default AuthContext;
+

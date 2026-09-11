@@ -5,7 +5,7 @@ import { DASHBOARD_ROUTES } from '../../utils/constants';
 import toast from 'react-hot-toast';
 
 const RegisterPage = () => {
-    const { register, loading, error, isAuthenticated, user } = useAuth();
+    const { sendOTP, loading, error, isAuthenticated, user } = useAuth();
     const navigate = useNavigate();
 
     // If already authenticated, redirect to dashboard
@@ -15,11 +15,14 @@ const RegisterPage = () => {
 
     const handleRegister = async (data) => {
         try {
-            const userData = await register(data);
-            toast.success('Account created successfully!');
-            navigate(DASHBOARD_ROUTES[userData.role], { replace: true });
+            await sendOTP(data);
+            toast.success('OTP sent! Check your email inbox.');
+            navigate('/verify-email', {
+                state: { email: data.email, name: data.name },
+                replace: false,
+            });
         } catch (err) {
-            toast.error(err.message || 'Registration failed');
+            toast.error(err.message || 'Failed to send OTP');
         }
     };
 

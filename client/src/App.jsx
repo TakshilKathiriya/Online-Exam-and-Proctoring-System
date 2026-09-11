@@ -2,15 +2,40 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/auth/ProtectedRoute';
+import DashboardLayout from './components/layout/DashboardLayout';
 
 // Auth pages
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
+import GoogleCallbackPage from './pages/auth/GoogleCallbackPage';
+import VerifyEmailPage from './pages/auth/VerifyEmailPage';
+import SetPasswordPage from './pages/auth/SetPasswordPage';
 
-// Dashboard pages
+// Shared pages
+import NotFound from './pages/shared/NotFound';
+import Unauthorized from './pages/shared/Unauthorized';
+
+// Dashboard / Admin pages
 import AdminDashboard from './pages/admin/AdminDashboard';
+import AdminManageExams from './pages/admin/ManageExams';
+import ManageUsers from './pages/admin/ManageUsers';
+import ExamResults from './pages/admin/ExamResults';
+
+// Student pages
 import StudentDashboard from './pages/student/StudentDashboard';
+import AvailableExams from './pages/student/AvailableExams';
+import MyResults from './pages/student/MyResults';
+import ExamReview from './pages/student/ExamReview';
+import TakeExam from './pages/student/TakeExam';
+
+// Proctor pages
 import ProctorDashboard from './pages/proctor/ProctorDashboard';
+import ManageExams from './pages/proctor/ManageExams';
+import CreateExam from './pages/proctor/CreateExam';
+import MonitorExam from './pages/proctor/MonitorExam';
+import ViolationLogs from './pages/proctor/ViolationLogs';
+import ProctorPendingPage from './pages/proctor/ProctorPendingPage';
+import ExamSubmissions from './pages/proctor/ExamSubmissions';
 
 import { ROLES } from './utils/constants';
 
@@ -48,99 +73,87 @@ function App() {
                     {/* Public routes */}
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/register" element={<RegisterPage />} />
+                    {/* Step 2 of manual registration — OTP verification */}
+                    <Route path="/verify-email" element={<VerifyEmailPage />} />
+                    {/* Google OAuth callback — reads token from URL fragment */}
+                    <Route path="/auth/google/success" element={<GoogleCallbackPage />} />
+                    {/* One-time password setup for Google-registered users */}
+                    <Route path="/set-password" element={<SetPasswordPage />} />
 
-                    {/* Admin routes */}
+                    {/* Admin routes wrapped in DashboardLayout */}
                     <Route
-                        path="/admin/dashboard"
                         element={
                             <ProtectedRoute allowedRoles={[ROLES.ADMIN]}>
-                                <AdminDashboard />
+                                <DashboardLayout />
                             </ProtectedRoute>
                         }
-                    />
+                    >
+                        <Route path="/admin/dashboard" element={<AdminDashboard />} />
+                        <Route path="/admin/users" element={<ManageUsers />} />
+                        <Route path="/admin/exams" element={<AdminManageExams />} />
+                    </Route>
 
-                    {/* Student routes */}
+                    {/* Student routes wrapped in DashboardLayout */}
                     <Route
-                        path="/student/dashboard"
                         element={
                             <ProtectedRoute allowedRoles={[ROLES.STUDENT]}>
-                                <StudentDashboard />
+                                <DashboardLayout />
+                            </ProtectedRoute>
+                        }
+                    >
+                        <Route path="/student/dashboard" element={<StudentDashboard />} />
+                        <Route path="/student/exams" element={<AvailableExams />} />
+                        <Route path="/student/results" element={<MyResults />} />
+                        <Route path="/student/submissions/:submissionId/review" element={<ExamReview />} />
+                        <Route path="/student/exams/:examId/review" element={<ExamReview />} />
+                    </Route>
+
+                    {/* Student Take Exam page (no sidebar/navbar layout to prevent exit violations) */}
+                    <Route
+                        path="/student/exams/:examId/take"
+                        element={
+                            <ProtectedRoute allowedRoles={[ROLES.STUDENT]}>
+                                <TakeExam />
                             </ProtectedRoute>
                         }
                     />
 
-                    {/* Proctor routes */}
+                    {/* Proctor routes wrapped in DashboardLayout */}
                     <Route
-                        path="/proctor/dashboard"
                         element={
                             <ProtectedRoute allowedRoles={[ROLES.PROCTOR]}>
-                                <ProctorDashboard />
+                                <DashboardLayout />
+                            </ProtectedRoute>
+                        }
+                    >
+                        <Route path="/proctor/dashboard" element={<ProctorDashboard />} />
+                        <Route path="/proctor/exams" element={<ManageExams />} />
+                        <Route path="/proctor/exams/create" element={<CreateExam />} />
+                        <Route path="/proctor/exams/:examId/edit" element={<CreateExam />} />
+                        <Route path="/proctor/exams/:examId/submissions" element={<ExamSubmissions />} />
+                        <Route path="/proctor/exams/:examId/results" element={<ExamResults />} />
+                        <Route path="/proctor/monitor" element={<MonitorExam />} />
+                        <Route path="/proctor/violations" element={<ViolationLogs />} />
+                    </Route>
+
+                    {/* Proctor pending approval page (standalone view, no sidebar dashboard layout) */}
+                    <Route
+                        path="/proctor/pending"
+                        element={
+                            <ProtectedRoute allowedRoles={[ROLES.PROCTOR]}>
+                                <ProctorPendingPage />
                             </ProtectedRoute>
                         }
                     />
 
                     {/* Unauthorized page */}
-                    <Route
-                        path="/unauthorized"
-                        element={
-                            <div className="auth-page" id="unauthorized-page">
-                                <div className="auth-page__content" style={{ textAlign: 'center' }}>
-                                    <h1 style={{ fontSize: '4rem', margin: '0', color: '#f87171' }}>403</h1>
-                                    <h2 style={{ marginBottom: '0.5rem' }}>Access Denied</h2>
-                                    <p style={{ color: '#9ca3af', marginBottom: '1.5rem' }}>
-                                        You don&apos;t have permission to access this page.
-                                    </p>
-                                    <a
-                                        href="/login"
-                                        style={{
-                                            display: 'inline-block',
-                                            padding: '0.75rem 2rem',
-                                            background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
-                                            color: '#fff',
-                                            borderRadius: '10px',
-                                            fontWeight: '600',
-                                            textDecoration: 'none',
-                                        }}
-                                    >
-                                        Go to Login
-                                    </a>
-                                </div>
-                            </div>
-                        }
-                    />
+                    <Route path="/unauthorized" element={<Unauthorized />} />
 
                     {/* Default redirect */}
                     <Route path="/" element={<Navigate to="/login" replace />} />
 
                     {/* 404 page */}
-                    <Route
-                        path="*"
-                        element={
-                            <div className="auth-page" id="not-found-page">
-                                <div className="auth-page__content" style={{ textAlign: 'center' }}>
-                                    <h1 style={{ fontSize: '4rem', margin: '0', color: '#6366f1' }}>404</h1>
-                                    <h2 style={{ marginBottom: '0.5rem' }}>Page Not Found</h2>
-                                    <p style={{ color: '#9ca3af', marginBottom: '1.5rem' }}>
-                                        The page you&apos;re looking for doesn&apos;t exist.
-                                    </p>
-                                    <a
-                                        href="/login"
-                                        style={{
-                                            display: 'inline-block',
-                                            padding: '0.75rem 2rem',
-                                            background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
-                                            color: '#fff',
-                                            borderRadius: '10px',
-                                            fontWeight: '600',
-                                            textDecoration: 'none',
-                                        }}
-                                    >
-                                        Go to Login
-                                    </a>
-                                </div>
-                            </div>
-                        }
-                    />
+                    <Route path="*" element={<NotFound />} />
                 </Routes>
             </AuthProvider>
         </Router>
@@ -148,3 +161,4 @@ function App() {
 }
 
 export default App;
+

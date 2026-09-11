@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
+import { ROLES } from '../../utils/constants';
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
     const { user, loading, isAuthenticated } = useAuth();
@@ -20,6 +21,16 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
 
     if (allowedRoles && !allowedRoles.includes(user.role)) {
         return <Navigate to="/unauthorized" replace />;
+    }
+
+    // Proctor-specific: if not yet approved by admin, show pending page
+    // Allow access to the pending page itself to avoid redirect loop
+    if (
+        user.role === ROLES.PROCTOR &&
+        !user.isApproved &&
+        location.pathname !== '/proctor/pending'
+    ) {
+        return <Navigate to="/proctor/pending" replace />;
     }
 
     return children;

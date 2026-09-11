@@ -65,7 +65,12 @@ const updateUser = asyncHandler(async (req, res) => {
     const fieldsToUpdate = {};
     if (req.body.name) fieldsToUpdate.name = req.body.name;
     if (req.body.email) fieldsToUpdate.email = req.body.email;
-    if (req.body.role) fieldsToUpdate.role = req.body.role;
+    if (req.body.role) {
+        if (req.body.role === 'admin') {
+            return sendError(res, 400, 'Cannot assign Admin role. Only one system admin account is allowed.');
+        }
+        fieldsToUpdate.role = req.body.role;
+    }
     if (req.body.isActive !== undefined) fieldsToUpdate.isActive = req.body.isActive;
 
     const user = await User.findByIdAndUpdate(req.params.id, fieldsToUpdate, {
@@ -102,9 +107,59 @@ const deleteUser = asyncHandler(async (req, res) => {
     sendSuccess(res, 200, 'User deleted successfully');
 });
 
+/**
+ * @desc    Approve a proctor account
+ * @route   PATCH /api/v1/users/:id/approve
+ * @access  Admin
+ */
+const approveProctor = asyncHandler(async (req, res) => {
+    const user = await User.findById(req.params.id);
+
+    if (!user) {
+        return sendError(res, 404, 'User not found.');
+    }
+
+    if (user.role !== 'proctor') {
+        return sendError(res, 400, 'Only proctor accounts require approval.');
+    }
+
+    if (user.isApproved) {
+        return sendError(res, 400, 'This proctor is already approved.');
+    }
+
+    user.isApproved = true;
+    await user.save({ validateBeforeSave: false });
+
+    sendSuccess(res, 200, `Proctor ${user.name} has been approved successfully.`, user);
+});
+
+/**
+ * @desc    Reject (revoke) a proctor account approval
+ * @route   PATCH /api/v1/users/:id/reject
+ * @access  Admin
+ */
+const rejectProctor = asyncHandler(async (req, res) => {
+    const user = await User.findById(req.params.id);
+
+    if (!user) {
+        return sendError(res, 404, 'User not found.');
+    }
+
+    if (user.role !== 'proctor') {
+        return sendError(res, 400, 'Only proctor accounts can be rejected.');
+    }
+
+    user.isApproved = false;
+    await user.save({ validateBeforeSave: false });
+
+    sendSuccess(res, 200, `Proctor ${user.name} approval has been revoked.`, user);
+});
+
 module.exports = {
     getUsers,
     getUser,
     updateUser,
     deleteUser,
+    approveProctor,
+    rejectProctor,
 };

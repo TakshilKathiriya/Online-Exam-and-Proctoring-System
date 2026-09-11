@@ -17,13 +17,47 @@ const userSchema = new mongoose.Schema(
             unique: true,
             lowercase: true,
             trim: true,
-            match: ["^ 23[A - Za - z0 -9._ % +-] * @bvmengineering\.ac\.in$", 'Please provide a valid email'],
+            validate: {
+                validator: function (v) {
+                    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return false;
+                    // Enforce institutional domain in strict production mode
+                    if (process.env.NODE_ENV === 'production' && process.env.STRICT_DOMAIN !== 'false') {
+                        return /^[a-zA-Z0-9._%+-]+@bvmr?engineering\.ac\.in$/i.test(v);
+                    }
+                    return true;
+                },
+                message: 'Please provide a valid email address',
+            },
         },
         password: {
             type: String,
-            required: [true, 'Password is required'],
-            minlength: [6, 'Password must be at least 6 characters'],
-            select: false, // Don't return password by default
+            required: [
+                function () {
+                    return this.authProvider === 'local';
+                },
+                'Password is required',
+            ],
+            validate: {
+                validator: function (v) {
+                    if (this.authProvider === 'google' && !v) return true;
+                    return typeof v === 'string' && v.length >= 6;
+                },
+                message: 'Password must be at least 6 characters',
+            },
+            select: false,
+        },
+        googleId: {
+            type: String,
+            default: undefined,
+        },
+        authProvider: {
+            type: String,
+            enum: ['local', 'google', 'both'],
+            default: 'local',
+        },
+        isVerified: {
+            type: Boolean,
+            default: false,
         },
         role: {
             type: String,
@@ -35,10 +69,16 @@ const userSchema = new mongoose.Schema(
             default: '',
         },
         faceReference: {
-            type: String, // Cloudinary URL for face recognition reference image
+            type: String,
             default: '',
         },
         isActive: {
+            type: Boolean,
+            default: true,
+        },
+        // Proctors require admin approval before accessing the dashboard.
+        // Students and admins are auto-approved on registration.
+        isApproved: {
             type: Boolean,
             default: true,
         },
@@ -51,16 +91,19 @@ const userSchema = new mongoose.Schema(
     }
 );
 
+// Sparse unique index on googleId
+userSchema.index({ googleId: 1 }, { unique: true, sparse: true });
+
 // Hash password before saving
-userSchema.pre('save', async function (next) {
-    if (!this.isModified('password')) return next();
+userSchema.pre('save', async function () {
+    if (!this.password || !this.isModified('password')) return;
     const salt = await bcrypt.genSalt(12);
     this.password = await bcrypt.hash(this.password, salt);
-    next();
 });
 
 // Compare entered password with hashed password
 userSchema.methods.matchPassword = async function (enteredPassword) {
+    if (!this.password) return false;
     return await bcrypt.compare(enteredPassword, this.password);
 };
 
@@ -71,4 +114,19 @@ userSchema.methods.getSignedJwtToken = function () {
     });
 };
 
+// Pre-save hook: Enforce strict single-admin system constraint
+userSchema.pre('save', async function () {
+    if (this.isModified('role') && this.role === 'admin') {
+        const existingAdminCount = await this.constructor.countDocuments({
+            role: 'admin',
+            _id: { $ne: this._id },
+        });
+        if (existingAdminCount >= 1) {
+            throw new Error('System Security Constraint: Only one System Admin is permitted.');
+        }
+    }
+});
+
 module.exports = mongoose.model('User', userSchema);
+
+

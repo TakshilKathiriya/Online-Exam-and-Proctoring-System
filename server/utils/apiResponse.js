@@ -29,7 +29,7 @@ const sendSuccess = (res, statusCode = 200, message = 'Success', data = null) =>
  * @param {string} message - Error message
  * @param {array} errors - Validation errors array
  */
-const sendError = (res, statusCode = 500, message = 'Server Error', errors = null) => {
+const sendError = (res, statusCode = 500, message = 'Server Error', errors = null, data = null) => {
   const response = {
     success: false,
     message,
@@ -37,6 +37,10 @@ const sendError = (res, statusCode = 500, message = 'Server Error', errors = nul
 
   if (errors !== null) {
     response.errors = errors;
+  }
+
+  if (data !== null) {
+    response.data = data;
   }
 
   return res.status(statusCode).json(response);

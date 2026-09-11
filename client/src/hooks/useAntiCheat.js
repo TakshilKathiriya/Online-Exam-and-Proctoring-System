@@ -1,0 +1,166 @@
+import { useState, useEffect, useRef, useCallback } from 'react';
+
+/**
+ * useAntiCheat — enforces all proctoring rules on the client side.
+ *
+ * Rules enforced:
+ *  1. Tab switch / window blur detection (Page Visibility API + window blur)
+ *  2. Fullscreen exit detection & re-entry prompt
+ *  3. Copy / Cut / Paste prevention
+ *  4. Right-click (context menu) prevention
+ *  5. Keyboard shortcut blocking (F12, Ctrl+Shift+I, Ctrl+U, Ctrl+S, PrintScreen, etc.)
+ *  6. DevTools open detection (size heuristic)
+ *  7. Text selection prevention (CSS-level handled in CSS; this blocks programmatic selection)
+ *
+ * @param {boolean}  active          — only run when exam is active
+ * @param {Function} onViolation     — callback(type, count) called on each event
+ * @param {number}   tabSwitchLimit  — auto-submit threshold for tab switches (default 3)
+ *
+ * @returns {{ tabSwitchCount, fullscreenExitCount, copyPasteCount, isFullscreen, enterFullscreen }}
+ */
+export function useAntiCheat(active, onViolation, tabSwitchLimit = 3) {
+    const [tabSwitchCount, setTabSwitchCount]         = useState(0);
+    const [fullscreenExitCount, setFullscreenExitCount] = useState(0);
+    const [copyPasteCount, setCopyPasteCount]         = useState(0);
+    const [isFullscreen, setIsFullscreen]             = useState(!!document.fullscreenElement);
+
+    const tabSwitchRef      = useRef(0);
+    const onViolationRef    = useRef(onViolation);
+    onViolationRef.current  = onViolation;
+
+    const fire = useCallback((type) => {
+        onViolationRef.current?.(type);
+    }, []);
+
+    // ── Enter fullscreen ───────────────────────────────────────────────────────
+    const enterFullscreen = useCallback(() => {
+        const el = document.documentElement;
+        const req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen;
+        if (req) req.call(el).catch(() => {});
+    }, []);
+
+    useEffect(() => {
+        if (!active) return;
+
+        // ── 1. Tab switch (Page Visibility API) ───────────────────────────────
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'hidden') {
+                tabSwitchRef.current += 1;
+                setTabSwitchCount(tabSwitchRef.current);
+                fire('tab_switch');
+            }
+        };
+
+        // ── 2. Window blur (alt-tab, OS switcher, new window) ─────────────────
+        const handleWindowBlur = () => {
+            // Only fire if page visibility hasn't already fired this cycle
+            if (document.visibilityState !== 'hidden') {
+                tabSwitchRef.current += 1;
+                setTabSwitchCount(tabSwitchRef.current);
+                fire('tab_switch');
+            }
+        };
+
+        // ── 3. Fullscreen exit ─────────────────────────────────────────────────
+        const handleFullscreenChange = () => {
+            const inFs = !!document.fullscreenElement;
+            setIsFullscreen(inFs);
+            if (!inFs) {
+                setFullscreenExitCount(c => c + 1);
+                fire('fullscreen_exit');
+            }
+        };
+
+        // ── 4. Copy / Cut / Paste prevention ──────────────────────────────────
+        const handleCopyPaste = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setCopyPasteCount(c => c + 1);
+            fire('copy_paste');
+        };
+
+        // ── 5. Right-click prevention ──────────────────────────────────────────
+        const handleContextMenu = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            fire('right_click');
+        };
+
+        // ── 6. Keyboard shortcut blocking ──────────────────────────────────────
+        const blockedKeys = new Set([
+            'F12', 'F11', 'F10', 'F5', 'PrintScreen',
+        ]);
+        const handleKeyDown = (e) => {
+            const ctrl  = e.ctrlKey || e.metaKey;
+            const shift = e.shiftKey;
+            const key   = e.key;
+
+            // Block developer tool shortcuts
+            if (blockedKeys.has(key)) { e.preventDefault(); return; }
+
+            // Ctrl+Shift+I / Ctrl+Shift+J / Ctrl+Shift+C (DevTools)
+            if (ctrl && shift && ['i', 'j', 'c', 'I', 'J', 'C'].includes(key)) {
+                e.preventDefault(); return;
+            }
+            // Ctrl+U (view source)
+            if (ctrl && ['u', 'U'].includes(key)) { e.preventDefault(); return; }
+            // Ctrl+S (save page)
+            if (ctrl && ['s', 'S'].includes(key)) { e.preventDefault(); return; }
+            // Ctrl+P (print)
+            if (ctrl && ['p', 'P'].includes(key)) { e.preventDefault(); return; }
+            // Ctrl+A (select all) — prevent full-page selection
+            if (ctrl && ['a', 'A'].includes(key)) { e.preventDefault(); return; }
+        };
+
+        // ── 7. DevTools open detection (window size heuristic) ────────────────
+        let devToolsOpen = false;
+        const detectDevTools = () => {
+            const threshold = 160;
+            const widthDiff  = window.outerWidth  - window.innerWidth;
+            const heightDiff = window.outerHeight - window.innerHeight;
+            const isOpen = widthDiff > threshold || heightDiff > threshold;
+            if (isOpen && !devToolsOpen) {
+                devToolsOpen = true;
+                fire('devtools_open');
+            } else if (!isOpen) {
+                devToolsOpen = false;
+            }
+        };
+        const devToolsInterval = setInterval(detectDevTools, 1500);
+
+        // ── Register all listeners ─────────────────────────────────────────────
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('blur', handleWindowBlur);
+        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+        document.addEventListener('copy',  handleCopyPaste);
+        document.addEventListener('paste', handleCopyPaste);
+        document.addEventListener('cut',   handleCopyPaste);
+        document.addEventListener('contextmenu', handleContextMenu);
+        document.addEventListener('keydown', handleKeyDown, { capture: true });
+
+        // Request fullscreen on mount
+        enterFullscreen();
+
+        return () => {
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('blur', handleWindowBlur);
+            document.removeEventListener('fullscreenchange', handleFullscreenChange);
+            document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+            document.removeEventListener('copy',  handleCopyPaste);
+            document.removeEventListener('paste', handleCopyPaste);
+            document.removeEventListener('cut',   handleCopyPaste);
+            document.removeEventListener('contextmenu', handleContextMenu);
+            document.removeEventListener('keydown', handleKeyDown, { capture: true });
+            clearInterval(devToolsInterval);
+        };
+    }, [active, fire, enterFullscreen]);
+
+    return {
+        tabSwitchCount,
+        fullscreenExitCount,
+        copyPasteCount,
+        isFullscreen,
+        enterFullscreen,
+    };
+}

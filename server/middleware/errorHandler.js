@@ -20,6 +20,12 @@ const errorHandler = (err, req, res, next) => {
     message = `Resource not found. Invalid ${err.path}: ${err.value}`;
   }
 
+  // Database connection / timeout error
+  if (err.name === 'MongoServerSelectionError' || err.name === 'MongoNetworkError' || (err.message && err.message.includes('buffering timed out'))) {
+    statusCode = 503;
+    message = 'Database connection error. Please ensure MongoDB is running on your machine.';
+  }
+
   // Mongoose duplicate key error
   if (err.code === 11000) {
     statusCode = 400;

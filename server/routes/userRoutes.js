@@ -1,6 +1,13 @@
 const express = require('express');
 const router = express.Router();
-const { getUsers, getUser, updateUser, deleteUser } = require('../controllers/userController');
+const {
+    getUsers,
+    getUser,
+    updateUser,
+    deleteUser,
+    approveProctor,
+    rejectProctor,
+} = require('../controllers/userController');
 const { protect, authorize } = require('../middleware/auth');
 const { validateAdminUpdateUser } = require('../middleware/validate');
 const { ROLES } = require('../utils/constants');
@@ -9,7 +16,17 @@ const { ROLES } = require('../utils/constants');
 router.use(protect);
 router.use(authorize(ROLES.ADMIN));
 
-router.route('/').get(getUsers);
-router.route('/:id').get(getUser).put(validateAdminUpdateUser, updateUser).delete(deleteUser);
+// Root users collection
+router.get('/', getUsers);
+
+// Specific action sub-routes (placed BEFORE /:id to ensure clear route precedence)
+router.patch('/:id/approve', approveProctor);
+router.patch('/:id/reject', rejectProctor);
+
+// Single user BY ID
+router.route('/:id')
+    .get(getUser)
+    .put(validateAdminUpdateUser, updateUser)
+    .delete(deleteUser);
 
 module.exports = router;

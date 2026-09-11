@@ -22,14 +22,31 @@ const app = express();
 app.use(helmet());
 
 // CORS configuration
+const allowedOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
 app.use(
     cors({
-        origin: process.env.CLIENT_URL || 'http://localhost:5173',
+        origin: (origin, callback) => {
+            // Allow requests with no origin (server-to-server, curl, Postman)
+            if (!origin) return callback(null, true);
+
+            if (process.env.NODE_ENV === 'development') {
+                // In development: allow any localhost / 127.0.0.1 port
+                // Vite increments ports (5173 → 5174 → 5175 ...) if the default is busy
+                const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+                if (isLocalhost) return callback(null, true);
+            }
+
+            // In production: strictly check against CLIENT_URL
+            if (origin === allowedOrigin) return callback(null, true);
+
+            callback(new Error(`CORS: origin '${origin}' not allowed`));
+        },
         credentials: true,
         methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
         allowedHeaders: ['Content-Type', 'Authorization'],
     })
 );
+
 
 // Rate limiting (global)
 app.use(globalLimiter);
@@ -67,16 +84,14 @@ app.get('/api/v1/health', (req, res) => {
 // Route imports
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
+const examRoutes = require('./routes/examRoutes');
+const submissionRoutes = require('./routes/submissionRoutes');
 
 // Mount routes
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
-
-// Future route mounts (Tasks 4+)
-// app.use('/api/v1/exams', examRoutes);
-// app.use('/api/v1/submissions', submissionRoutes);
-// app.use('/api/v1/violations', violationRoutes);
-// app.use('/api/v1/analytics', analyticsRoutes);
+app.use('/api/v1/exams', examRoutes);
+app.use('/api/v1/submissions', submissionRoutes);
 
 // 404 handler for undefined routes
 app.use((req, res) => {
