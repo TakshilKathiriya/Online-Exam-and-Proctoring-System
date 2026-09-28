@@ -59,7 +59,7 @@ const sendOTPEmail = async (toEmail, otp, name = 'User') => {
                   <tr>
                     <td style="padding:32px 40px 24px;text-align:center;background:linear-gradient(135deg,#6366f1,#4f46e5);">
                       <h1 style="margin:0;color:#fff;font-size:20px;font-weight:700;letter-spacing:-0.3px;">
-                        📋 Exam Proctoring System
+                        Exam Proctoring System
                       </h1>
                       <p style="margin:8px 0 0;color:rgba(255,255,255,0.8);font-size:13px;">Email Verification</p>
                     </td>

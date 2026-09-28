@@ -13,12 +13,29 @@ export default function AvailableExams() {
     const [loading, setLoading] = useState(true);
     const [selectedExam, setSelectedExam] = useState(null); // instructions modal
     const [starting, setStarting] = useState(false);
+    // Map of examId -> submission for any IN_PROGRESS submissions
+    const [inProgressMap, setInProgressMap] = useState({});
 
     useEffect(() => {
         const load = async () => {
             try {
-                const res = await examService.getExams();
-                setExams(res.data || []);
+                const [examsRes, submissionsRes] = await Promise.all([
+                    examService.getExams(),
+                    submissionService.getMySubmissions().catch(() => ({ data: [] })),
+                ]);
+
+                setExams(examsRes.data || []);
+
+                // Build a lookup of examId → submission for IN_PROGRESS ones
+                const submissions = submissionsRes.data || [];
+                const map = {};
+                submissions.forEach(sub => {
+                    const examId = sub.examId?._id || sub.examId;
+                    if (sub.status === 'IN_PROGRESS' && examId) {
+                        map[examId] = sub;
+                    }
+                });
+                setInProgressMap(map);
             } catch {
                 toast.error('Failed to load exams.');
             } finally {
@@ -28,17 +45,20 @@ export default function AvailableExams() {
         load();
     }, []);
 
-    const handleStart = async () => {
+    // Navigate directly to exam (used for both start and resume)
+    const handleStart = () => {
         if (!selectedExam) return;
         setStarting(true);
         try {
-            await submissionService.startExam(selectedExam._id);
             navigate(`/student/exams/${selectedExam._id}/take`);
-        } catch (err) {
-            toast.error(err.response?.data?.message || 'Failed to start exam.');
         } finally {
             setStarting(false);
         }
+    };
+
+    // Resume goes directly — no instructions modal needed
+    const handleResume = (examId) => {
+        navigate(`/student/exams/${examId}/take`);
     };
 
     const formatDuration = (mins) => {
@@ -77,16 +97,25 @@ export default function AvailableExams() {
                 <div className="ae-grid">
                     {exams.map(exam => {
                         const status = getTimeStatus(exam);
+                        const isInProgress = !!inProgressMap[exam._id];
+
                         return (
-                            <div key={exam._id} className="ae-card">
+                            <div key={exam._id} className={`ae-card${isInProgress ? ' ae-card--resume' : ''}`}>
                                 <div className="ae-card__top">
                                     <div>
                                         <h2 className="ae-card__title">{exam.title}</h2>
                                         <p className="ae-card__subject">{exam.subject}</p>
                                     </div>
-                                    <span className={`ae-card__status ae-card__status--${status}`}>
-                                        {status === 'live' ? 'Live' : status === 'upcoming' ? 'Upcoming' : 'Ended'}
-                                    </span>
+                                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.4rem' }}>
+                                        <span className={`ae-card__status ae-card__status--${status}`}>
+                                            {status === 'live' ? 'Live' : status === 'upcoming' ? 'Upcoming' : 'Ended'}
+                                        </span>
+                                        {isInProgress && (
+                                            <span className="ae-card__status ae-card__status--resume">
+                                                In Progress
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
 
                                 {exam.description && (
@@ -117,13 +146,25 @@ export default function AvailableExams() {
                                 </div>
 
                                 <div className="ae-card__actions">
-                                    <button
-                                        className="ae-btn ae-btn--start"
-                                        disabled={status !== 'live'}
-                                        onClick={() => setSelectedExam(exam)}
-                                    >
-                                        {status === 'live' ? 'Start Exam' : status === 'upcoming' ? 'Not Started Yet' : 'Exam Ended'}
-                                    </button>
+                                    {isInProgress ? (
+                                        // Resume button — skip instructions, go straight to exam
+                                        <button
+                                            className="ae-btn ae-btn--resume"
+                                            onClick={() => handleResume(exam._id)}
+                                            disabled={status === 'expired'}
+                                        >
+                                            Resume Exam
+                                        </button>
+                                    ) : (
+                                        // Start button — shows instructions modal first
+                                        <button
+                                            className="ae-btn ae-btn--start"
+                                            disabled={status !== 'live'}
+                                            onClick={() => setSelectedExam(exam)}
+                                        >
+                                            {status === 'live' ? 'Start Exam' : status === 'upcoming' ? 'Not Started Yet' : 'Exam Ended'}
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         );
@@ -131,7 +172,7 @@ export default function AvailableExams() {
                 </div>
             )}
 
-            {/* Instructions modal */}
+            {/* Instructions modal — only shown for fresh starts, not resumes */}
             {selectedExam && (
                 <div className="ae-modal-overlay" onClick={() => setSelectedExam(null)}>
                     <div className="ae-modal" onClick={e => e.stopPropagation()}>
@@ -181,7 +222,7 @@ export default function AvailableExams() {
                             </button>
                             <button
                                 className="ae-btn ae-btn--confirm"
-                                onClick={handleStart}
+                                onClick={() => handleStart()}
                                 disabled={starting}
                             >
                                 {starting ? 'Starting...' : 'I Agree, Start Exam'}

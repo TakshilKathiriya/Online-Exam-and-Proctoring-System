@@ -76,7 +76,20 @@ input, select, textarea {
     font-family: inherit;
 }
 
+/* Remove default up/down spinner arrows from number inputs across all browsers */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
 /* ========================================
+
    Scrollbar
    ======================================== */
 
@@ -1187,11 +1200,14 @@ select.auth-form__input option {
 }
 
 .page-empty::before {
-    content: '📭';
+    content: '';
     display: block;
-    font-size: 2.75rem;
-    margin-bottom: 1rem;
-    filter: grayscale(0.2);
+    width: 48px;
+    height: 48px;
+    margin: 0 auto 1rem;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2'/%3E%3Cpath d='M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E") no-repeat center;
+    background-size: contain;
+    opacity: 0.6;
 }
 
 .page-empty p {

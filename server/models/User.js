@@ -69,8 +69,8 @@ const userSchema = new mongoose.Schema(
             default: '',
         },
         faceReference: {
-            type: String,
-            default: '',
+            type: [Number],
+            default: [],
         },
         isActive: {
             type: Boolean,

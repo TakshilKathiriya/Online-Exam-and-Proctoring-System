@@ -92,15 +92,84 @@
 .es-stat-chip__val { font-size: 1.15rem; font-weight: 800; color: var(--text-primary); }
 .es-stat-chip__lbl { font-size: .68rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .05em; margin-top: 1px; }
 
+/* Header Action Buttons */
+.es-eval-btn,
+.es-publish-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    font-size: .84rem;
+    font-weight: 600;
+    padding: .5rem 1.1rem;
+    height: 38px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all .2s ease;
+    white-space: nowrap;
+    box-sizing: border-box;
+}
+
+/* Evaluate button */
+.es-eval-btn {
+    background: rgba(99,102,241,.12);
+    border: 1px solid rgba(99,102,241,.28);
+    color: #a5b4fc;
+}
+.es-eval-btn:hover:not(:disabled) {
+    background: rgba(99,102,241,.22);
+    border-color: rgba(99,102,241,.45);
+    color: #ffffff;
+}
+.es-eval-btn:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+.es-eval-btn--done {
+    background: rgba(255,255,255,.05);
+    border-color: rgba(255,255,255,.1);
+    color: var(--text-secondary);
+}
+.es-eval-btn--done:hover:not(:disabled) {
+    background: rgba(255,255,255,.08);
+    border-color: rgba(255,255,255,.18);
+    color: var(--text-primary);
+}
+
 /* Publish button */
-.es-publish-btn { gap: .5rem; }
+.es-publish-btn {
+    background: var(--primary);
+    border: 1px solid var(--primary);
+    color: #ffffff;
+}
+.es-publish-btn:hover:not(:disabled) {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+    box-shadow: 0 2px 12px rgba(99,102,241,.3);
+}
+.es-publish-btn:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+    box-shadow: none;
+}
 .es-publish-btn--done {
     background: rgba(16,185,129,.12) !important;
-    border-color: rgba(16,185,129,.25) !important;
+    border-color: rgba(16,185,129,.28) !important;
     color: #34d399 !important;
+    opacity: 1 !important;
+    cursor: default !important;
     box-shadow: none !important;
-    pointer-events: none;
 }
+.es-publish-btn--blocked {
+    background: rgba(245,158,11,.1) !important;
+    border-color: rgba(245,158,11,.25) !important;
+    color: #fbbf24 !important;
+    opacity: .75 !important;
+    cursor: not-allowed !important;
+    box-shadow: none !important;
+}
+
+
 
 /* ── Table section ── */
 .es-table-section {
@@ -241,6 +310,26 @@
     background: rgba(16,185,129,.12);
     color: #34d399;
 }
+
+.es-eval-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: .7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+.es-eval-badge--evaluated {
+    background: rgba(16,185,129,.12);
+    color: #34d399;
+}
+.es-eval-badge--pending {
+    background: rgba(245,158,11,.12);
+    color: #fbbf24;
+}
+
 
 /* ── Drawer overlay ── */
 .es-drawer-overlay {
@@ -466,6 +555,92 @@
     border-top: 1px solid rgba(255,255,255,.06);
     background: rgba(0,0,0,.1);
     flex-shrink: 0;
+}
+
+/* ── Header actions & AI re-evaluate button ── */
+.es-drawer__header-actions {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+}
+.es-re-eval-btn {
+    font-size: .78rem;
+    padding: .35rem .75rem;
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    border: 1px solid rgba(147,51,234,.35);
+    background: rgba(147,51,234,.12);
+    color: #c084fc;
+    transition: all .2s;
+}
+.es-re-eval-btn:hover:not(:disabled) {
+    background: rgba(147,51,234,.22);
+    border-color: rgba(147,51,234,.5);
+    color: #e9d5ff;
+}
+
+/* ── AI Evaluation card in question ── */
+.es-ai-eval-box {
+    margin-top: .75rem;
+    background: rgba(147,51,234,.06);
+    border: 1px solid rgba(147,51,234,.2);
+    border-radius: 9px;
+    padding: .75rem .95rem;
+}
+.es-ai-eval-box__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    flex-wrap: wrap;
+    margin-bottom: .4rem;
+}
+.es-ai-eval-box__badge {
+    font-size: .7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #c084fc;
+    background: rgba(147,51,234,.15);
+    padding: 2px 8px;
+    border-radius: 4px;
+}
+.es-ai-eval-box__score {
+    font-size: .8rem;
+    color: var(--text-secondary);
+}
+.es-ai-eval-box__score strong {
+    font-size: .95rem;
+    color: #c084fc;
+}
+.es-ai-eval-box__feedback {
+    font-size: .85rem;
+    color: var(--text-secondary);
+    line-height: 1.55;
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.es-ai-eval-box__feedback strong {
+    color: var(--text-primary);
+}
+.es-ai-eval-box__feedback--empty {
+    color: var(--text-muted);
+    font-style: italic;
+    font-size: .8rem;
+}
+
+.es-override__ai-score {
+    font-size: .7rem;
+    font-weight: 600;
+    color: #c084fc;
+    background: rgba(147,51,234,.12);
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-style: normal;
+    text-transform: none;
+    letter-spacing: 0;
 }
 
 /* end ExamSubmissions.css */

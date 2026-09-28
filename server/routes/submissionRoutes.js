@@ -12,6 +12,9 @@ const {
     getExamSubmissions,
     overrideScore,
     publishResults,
+    evaluateExamSubmissions,
+    reEvaluateSubmission,
+    evaluateSingleAnswer,
 } = require('../controllers/submissionController');
 
 // All routes require authentication
@@ -26,11 +29,15 @@ router.put('/:submissionId/violation',  authorize('student'), logViolation);
 router.put('/:submissionId/submit',     authorize('student'), submitExam);
 
 // Proctor / Admin routes — exam-level
-router.get('/exam/:examId',             authorize('proctor', 'admin'), getExamSubmissions);
-router.put('/exam/:examId/publish-results', authorize('proctor', 'admin'), publishResults);
+router.get('/exam/:examId',                     authorize('proctor', 'admin'), getExamSubmissions);
+router.post('/exam/:examId/evaluate-all',        authorize('proctor', 'admin'), evaluateExamSubmissions);
+router.put('/exam/:examId/publish-results',     authorize('proctor', 'admin'), publishResults);
+
 
 // Proctor / Admin routes — submission-level
-router.put('/:submissionId/override',   authorize('proctor', 'admin'), overrideScore);
+router.put('/:submissionId/override',             authorize('proctor', 'admin'), overrideScore);
+router.post('/:submissionId/re-evaluate',          authorize('proctor', 'admin'), reEvaluateSubmission);
+router.post('/:submissionId/evaluate-answer',      authorize('proctor', 'admin'), evaluateSingleAnswer);
 
 // Single submission detail — student (own) + proctor + admin
 router.get('/:submissionId',            authorize('student', 'proctor', 'admin'), getSubmissionById);

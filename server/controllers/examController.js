@@ -3,6 +3,7 @@ const Question = require('../models/Question');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError, sendPaginated } = require('../utils/apiResponse');
 const { ROLES, EXAM_STATUS } = require('../utils/constants');
+const { updateExamStatuses } = require('../utils/examLifecycle');
 
 /**
  * @desc    Get exams list
@@ -10,6 +11,9 @@ const { ROLES, EXAM_STATUS } = require('../utils/constants');
  * @access  Private (Proctor gets only their exams; Student gets published exams; Admin gets all)
  */
 const getExams = asyncHandler(async (req, res) => {
+    // Keep statuses fresh based on current time
+    await updateExamStatuses();
+
     const page = parseInt(req.query.page, 10) || 1;
     const limit = parseInt(req.query.limit, 10) || 10;
     const skip = (page - 1) * limit;
@@ -84,6 +88,17 @@ const getExamById = asyncHandler(async (req, res) => {
  * @access  Proctor / Admin
  */
 const createExam = asyncHandler(async (req, res) => {
+    const { startTime, endTime } = req.body;
+
+    // Validate start time is not in the past (with 1-min tolerance for network lag)
+    if (startTime && new Date(startTime) < new Date(Date.now() - 60000)) {
+        return sendError(res, 400, 'Exam start time cannot be in the past. It must be scheduled from today onwards.');
+    }
+
+    if (startTime && endTime && new Date(endTime) <= new Date(startTime)) {
+        return sendError(res, 400, 'Exam end time must be after start time.');
+    }
+
     const examData = {
         ...req.body,
         createdBy: req.user._id, // Assign creator to logged-in user
@@ -110,6 +125,17 @@ const updateExam = asyncHandler(async (req, res) => {
     // Verify creator ownership for proctors
     if (req.user.role === ROLES.PROCTOR && exam.createdBy.toString() !== req.user._id.toString()) {
         return sendError(res, 403, 'Access denied. You can only edit exams created by you.');
+    }
+
+    const startTime = req.body.startTime || exam.startTime;
+    const endTime = req.body.endTime || exam.endTime;
+
+    if (req.body.startTime && new Date(req.body.startTime) < new Date(Date.now() - 60000)) {
+        return sendError(res, 400, 'Exam start time cannot be in the past. It must be scheduled from today onwards.');
+    }
+
+    if (startTime && endTime && new Date(endTime) <= new Date(startTime)) {
+        return sendError(res, 400, 'Exam end time must be after start time.');
     }
 
     exam = await Exam.findByIdAndUpdate(req.params.id, req.body, {
@@ -159,6 +185,10 @@ const publishExam = asyncHandler(async (req, res) => {
 
     if (exam.status !== EXAM_STATUS.DRAFT) {
         return sendError(res, 400, `Exam is already ${exam.status}. Only draft exams can be published.`);
+    }
+
+    if (new Date(exam.endTime) <= new Date()) {
+        return sendError(res, 400, 'Cannot publish an exam whose end time has already passed.');
     }
 
     if (!exam.questions || exam.questions.length === 0) {

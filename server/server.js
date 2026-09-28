@@ -10,7 +10,6 @@ dotenv.config();
 
 const connectDB = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
-const { globalLimiter } = require('./middleware/rateLimiter');
 const { sendSuccess } = require('./utils/apiResponse');
 
 // Initialize Express app
@@ -48,12 +47,18 @@ app.use(
 );
 
 
-// Rate limiting (global)
-app.use(globalLimiter);
-
 // Body parsers
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
+
+// Sanitize request data against NoSQL query injection (Express 5 compatible)
+const mongoSanitize = require('express-mongo-sanitize');
+app.use((req, res, next) => {
+    if (req.body) mongoSanitize.sanitize(req.body);
+    if (req.params) mongoSanitize.sanitize(req.params);
+    if (req.query) mongoSanitize.sanitize(req.query);
+    next();
+});
 
 // Cookie parser
 app.use(cookieParser());
@@ -86,12 +91,14 @@ const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
 const examRoutes = require('./routes/examRoutes');
 const submissionRoutes = require('./routes/submissionRoutes');
+const violationRoutes = require('./routes/violationRoutes');
 
 // Mount routes
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/exams', examRoutes);
 app.use('/api/v1/submissions', submissionRoutes);
+app.use('/api/v1/violations', violationRoutes);
 
 // 404 handler for undefined routes
 app.use((req, res) => {
@@ -112,10 +119,129 @@ const startServer = async () => {
     // Connect to MongoDB (non-blocking — server starts even if DB is down)
     await connectDB();
 
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
         console.log(`\n Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
         console.log(` Health check: http://localhost:${PORT}/api/v1/health\n`);
     });
+
+    // Initialize Socket.io
+    const { Server } = require('socket.io');
+    const jwt = require('jsonwebtoken');
+    const io = new Server(server, {
+        cors: {
+            origin: process.env.CLIENT_URL || 'http://localhost:5173',
+            methods: ['GET', 'POST'],
+            credentials: true,
+        },
+    });
+
+    // Authenticate socket connections
+    io.use((socket, next) => {
+        const token = socket.handshake.auth?.token ||
+            socket.handshake.headers?.authorization?.replace('Bearer ', '') ||
+            socket.handshake.headers?.cookie?.split('; ')?.find(c => c.startsWith('token='))?.split('=')[1];
+
+        if (!token) {
+            // Allow in development if needed, but flag as unauthenticated
+            if (process.env.NODE_ENV === 'development') {
+                return next();
+            }
+            return next(new Error('Authentication error: token required'));
+        }
+
+        try {
+            const decoded = jwt.verify(token, process.env.JWT_SECRET);
+            socket.user = decoded;
+            next();
+        } catch (err) {
+            if (process.env.NODE_ENV === 'development') {
+                return next();
+            }
+            return next(new Error('Authentication error: invalid token'));
+        }
+    });
+
+    // Socket.io connection logic
+    io.on('connection', (socket) => {
+        console.log(`Socket connected: ${socket.id} (${socket.user?.role || 'guest'})`);
+
+        socket.on('join_exam_room', ({ examId, role }) => {
+            if (examId) {
+                socket.join(`exam_${examId}`);
+                socket.currentExamId = examId;
+                console.log(`${role || socket.user?.role} joined room exam_${examId}`);
+                // Notify proctors that a participant has joined
+                if (role === 'student' || socket.user?.role === 'student') {
+                    socket.to(`exam_${examId}`).emit('student_status_update', {
+                        examId,
+                        studentId: socket.user?.id || socket.user?._id,
+                        status: 'active',
+                        socketId: socket.id,
+                        lastSeen: new Date(),
+                    });
+                }
+            }
+        });
+
+        socket.on('leave_exam_room', ({ examId }) => {
+            if (examId) {
+                socket.leave(`exam_${examId}`);
+                socket.currentExamId = null;
+                console.log(`Left room exam_${examId}`);
+            }
+        });
+
+        socket.on('student_heartbeat', (data) => {
+            if (data?.examId) {
+                socket.to(`exam_${data.examId}`).emit('student_status_update', {
+                    ...data,
+                    socketId: socket.id,
+                    lastSeen: new Date(),
+                });
+            }
+        });
+
+        socket.on('proctor_send_warning', ({ examId, studentId, message }) => {
+            if (examId) {
+                io.to(`exam_${examId}`).emit('proctor_warning', {
+                    examId,
+                    studentId,
+                    message,
+                    timestamp: new Date(),
+                });
+            }
+        });
+
+        socket.on('proctor_force_submit', ({ examId, studentId, submissionId, reason }) => {
+            if (examId) {
+                io.to(`exam_${examId}`).emit('force_submit_command', {
+                    examId,
+                    studentId,
+                    submissionId,
+                    reason: reason || 'force_submitted_by_proctor',
+                });
+            }
+        });
+
+        socket.on('new_violation', (violationData) => {
+            // Broadcast to all clients in the exam room (proctors)
+            io.to(`exam_${violationData.examId}`).emit('violation_alert', violationData);
+        });
+
+        socket.on('disconnect', () => {
+            console.log(`Socket disconnected: ${socket.id}`);
+            if (socket.currentExamId) {
+                io.to(`exam_${socket.currentExamId}`).emit('student_disconnected', {
+                    studentId: socket.user?.id || socket.user?._id,
+                    socketId: socket.id,
+                });
+            }
+        });
+    });
+
+    // Start background exam lifecycle updater (runs every 30 seconds)
+    const { initExamLifecycleCron } = require('./utils/examLifecycle');
+    initExamLifecycleCron(30000);
 };
 
 startServer();

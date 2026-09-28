@@ -15,7 +15,12 @@ export const authService = {
     // Common
     logout: () => api.post('/auth/logout'),
     getMe: () => api.get('/auth/me'),
-    updateProfile: (data) => api.put('/auth/profile', data),
+    updateProfile: async (data) => {
+        return api.put('/auth/me', data);
+    },
+    updateFaceReference: async (faceReference) => {
+        return api.put('/auth/me/face-reference', { faceReference });
+    },
     changePassword: (data) => api.put('/auth/password', data),
 };
 

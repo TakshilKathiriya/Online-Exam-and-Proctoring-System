@@ -261,6 +261,35 @@ const updateProfile = asyncHandler(async (req, res) => {
 });
 
 /**
+ * @desc    Update face reference
+ * @route   PUT /api/v1/auth/me/face-reference
+ * @access  Private
+ */
+const updateFaceReference = asyncHandler(async (req, res) => {
+    const user = await User.findById(req.user.id);
+    if (!user) return sendError(res, 404, 'User not found');
+
+    const { faceReference } = req.body;
+
+    // Accept either a plain array [Number] or a JSON string for backwards compatibility
+    let descriptorArray;
+    if (Array.isArray(faceReference)) {
+        descriptorArray = faceReference;
+    } else if (typeof faceReference === 'string') {
+        try { descriptorArray = JSON.parse(faceReference); } catch { descriptorArray = []; }
+    }
+
+    if (!Array.isArray(descriptorArray) || descriptorArray.length === 0) {
+        return sendError(res, 400, 'Face reference must be a non-empty array of numbers');
+    }
+
+    user.faceReference = descriptorArray;
+    await user.save();
+
+    sendSuccess(res, 200, 'Face reference updated successfully', user);
+});
+
+/**
  * @desc    Change password
  * @route   PUT /api/v1/auth/password
  * @access  Private
@@ -283,15 +312,26 @@ const changePassword = asyncHandler(async (req, res) => {
     sendTokenResponse(user, 200, res, 'Password changed successfully');
 });
 
+const googleAuthInit = asyncHandler(async (req, res) => {
+    // Google auth init stub
+});
+
+const googleAuthCallback = asyncHandler(async (req, res) => {
+    // Google auth callback stub
+});
+
 
 module.exports = {
     sendRegistrationOTP,
     verifyRegistrationOTP,
     resendOTP,
-    login,
     setPassword,
+    login,
     logout,
     getMe,
     updateProfile,
+    updateFaceReference,
     changePassword,
+    googleAuthInit,
+    googleAuthCallback,
 };

@@ -4,7 +4,7 @@ import React from 'react';
  * NavigationPanel — right sidebar with question state grid
  * States: unvisited | unanswered | answered | marked | answered-marked | current
  */
-export default function NavigationPanel({ questions, questionStates, currentIndex, onNavigate, studentName }) {
+export default function NavigationPanel({ questions, questionStates, currentIndex, onNavigate, studentName, disabled = false }) {
     const getState = (questionId) => {
         const s = questionStates.find(qs => qs.questionId === questionId || qs.questionId?._id === questionId);
         return s?.status || 'unvisited';
@@ -18,7 +18,7 @@ export default function NavigationPanel({ questions, questionStates, currentInde
     };
 
     return (
-        <div className="nav-panel">
+        <div className={`nav-panel${disabled ? ' nav-panel--disabled' : ''}`}>
             {/* Student info */}
             <div className="nav-panel__student">
                 <div className="nav-panel__avatar">{studentName?.charAt(0)?.toUpperCase() || 'S'}</div>
@@ -56,7 +56,8 @@ export default function NavigationPanel({ questions, questionStates, currentInde
                         <button
                             key={q._id}
                             className={`nav-btn nav-btn--${state}${isCurrent ? ' nav-btn--current' : ''}`}
-                            onClick={() => onNavigate(i)}
+                            onClick={() => !disabled && onNavigate(i)}
+                            disabled={disabled}
                             title={`Question ${i + 1}: ${state}`}
                             type="button"
                         >

@@ -1,0 +1,462 @@
+/* ============================================================
+   ViolationLogs.css — Violation Audit Logs & Review System
+   ============================================================ */
+
+.vl-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    min-height: 100%;
+}
+
+/* ── Header ── */
+.vl-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vl-title {
+    font-size: 1.85rem;
+    font-weight: 800;
+    margin: 0 0 0.25rem;
+    color: var(--text-primary, #f1f1f4);
+    letter-spacing: -0.02em;
+}
+
+.vl-subtitle {
+    color: var(--text-secondary, #94a3b8);
+    font-size: 0.9rem;
+    margin: 0;
+}
+
+/* ── KPI Stats Cards ── */
+.vl-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+}
+
+.vl-stat-card {
+    background: rgba(26, 26, 38, 0.7);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 1.1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.vl-stat-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary, #94a3b8);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.vl-stat-value {
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1;
+}
+
+/* ── Filter Toolbar ── */
+.vl-filter-bar {
+    background: rgba(30, 30, 42, 0.6);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem;
+}
+
+.vl-filter-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.vl-filter-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary, #94a3b8);
+    white-space: nowrap;
+}
+
+.vl-select, .vl-input {
+    background: rgba(15, 15, 24, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--text-primary, #f1f1f4);
+    padding: 0.45rem 0.75rem;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.2s;
+}
+
+.vl-select:focus, .vl-input:focus {
+    border-color: var(--primary, #6366f1);
+}
+
+.vl-input {
+    cursor: text;
+    min-width: 180px;
+}
+
+/* ── Table Card ── */
+.vl-table-card {
+    background: rgba(26, 26, 38, 0.85);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.vl-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.vl-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    text-align: left;
+}
+
+.vl-table th {
+    background: rgba(15, 15, 24, 0.7);
+    padding: 0.85rem 1.25rem;
+    font-weight: 700;
+    color: var(--text-secondary, #94a3b8);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    white-space: nowrap;
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+}
+
+.vl-table td {
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    vertical-align: middle;
+}
+
+.vl-table tbody tr {
+    transition: background-color 0.15s;
+}
+
+.vl-table tbody tr:hover {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+/* ── Badges ── */
+.vl-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+
+.vl-badge.critical {
+    background: rgba(239, 68, 68, 0.2);
+    color: #ef4444;
+    border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.vl-badge.high {
+    background: rgba(249, 115, 22, 0.2);
+    color: #f97316;
+    border: 1px solid rgba(249, 115, 22, 0.4);
+}
+
+.vl-badge.medium {
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.vl-badge.low {
+    background: rgba(59, 130, 246, 0.18);
+    color: #60a5fa;
+    border: 1px solid rgba(59, 130, 246, 0.35);
+}
+
+.vl-badge.reviewed {
+    background: rgba(34, 197, 94, 0.15);
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.vl-badge.pending {
+    background: rgba(245, 158, 11, 0.15);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+/* ── Action Buttons ── */
+.vl-action-btn {
+    padding: 0.35rem 0.75rem;
+    border-radius: 7px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s;
+}
+
+.vl-btn-review {
+    background: rgba(99, 102, 241, 0.15);
+    color: #818cf8;
+    border: 1px solid rgba(99, 102, 241, 0.3);
+}
+
+.vl-btn-review:hover:not(:disabled) {
+    background: rgba(99, 102, 241, 0.3);
+    color: #c7d2fe;
+}
+
+.vl-btn-review:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.vl-btn-details {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary, #94a3b8);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    margin-left: 0.4rem;
+}
+
+.vl-btn-details:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text-primary, #f1f1f4);
+}
+
+/* ── Pagination ── */
+.vl-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.85rem 1.25rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.85rem;
+    color: var(--text-secondary, #94a3b8);
+}
+
+.vl-page-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.vl-page-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--text-primary, #f1f1f4);
+    padding: 0.35rem 0.75rem;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.vl-page-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.vl-page-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* ── Details Modal ── */
+.vl-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    padding: 1rem;
+}
+
+.vl-modal {
+    background: #1a1a28;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    width: 100%;
+    max-width: 520px;
+    padding: 1.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+}
+
+.vl-detail-row {
+    display: flex;
+    justify-content: space-between;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 0.875rem;
+}
+
+.vl-detail-row span:first-child {
+    color: var(--text-secondary, #94a3b8);
+}
+
+.vl-detail-row span:last-child {
+    font-weight: 600;
+    color: var(--text-primary, #f1f1f4);
+}
+
+/* ── Snapshot Evidence Thumbnail & Modal Styles ── */
+.vl-thumb-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0.5rem;
+    background: rgba(99, 102, 241, 0.12);
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.vl-thumb-btn:hover {
+    background: rgba(99, 102, 241, 0.25);
+    border-color: #818cf8;
+    transform: translateY(-1px);
+}
+
+/* ── Critical variant — multiple faces ── */
+.vl-thumb-btn--critical {
+    background: rgba(239, 68, 68, 0.12);
+    border: 1.5px solid rgba(239, 68, 68, 0.45);
+    animation: criticalPulse 2s ease-in-out infinite;
+}
+.vl-thumb-btn--critical:hover {
+    background: rgba(239, 68, 68, 0.25);
+    border-color: #f87171;
+    transform: translateY(-1px);
+}
+@keyframes criticalPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    50%       { box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15); }
+}
+
+.vl-thumb-img {
+    width: 38px;
+    height: 28px;
+    object-fit: cover;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.vl-thumb-badge {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #a5b4fc;
+}
+
+.vl-thumb-badge--critical {
+    color: #f87171;
+}
+
+.vl-no-snapshot {
+    color: var(--text-muted, #64748b);
+    font-size: 0.8rem;
+}
+
+
+/* ── Modal Evidence Box ── */
+.vl-evidence-box {
+    background: #0f0f18;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.vl-evidence-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.vl-evidence-label {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #818cf8;
+}
+
+.vl-evidence-link {
+    font-size: 0.78rem;
+    color: #38bdf8;
+    text-decoration: none;
+    font-weight: 600;
+    transition: color 0.15s;
+}
+
+.vl-evidence-link:hover {
+    text-decoration: underline;
+    color: #7dd3fc;
+}
+
+.vl-evidence-frame {
+    width: 100%;
+    max-height: 280px;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vl-evidence-img {
+    width: 100%;
+    max-height: 280px;
+    object-fit: contain;
+}
+
+.vl-evidence-caption {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.75rem;
+    color: var(--text-secondary, #94a3b8);
+}
+
+.vl-evidence-empty {
+    padding: 1rem;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px dashed rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--text-secondary, #94a3b8);
+}

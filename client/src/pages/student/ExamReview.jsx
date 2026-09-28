@@ -152,8 +152,12 @@ export default function ExamReview() {
     const effectiveGrade = submission.overriddenGradeLetter || submission.gradeLetter;
     const isOverridden   = submission.overriddenTotalScore !== null && submission.overriddenTotalScore !== undefined;
 
+    const getStudentAnswerObj = (qId) => {
+        return (submission.answers || []).find(a => a.questionId?.toString() === qId?.toString());
+    };
+
     const getStudentAnswer = (qId) => {
-        const a = (submission.answers || []).find(a => a.questionId?.toString() === qId?.toString());
+        const a = getStudentAnswerObj(qId);
         return a?.response ?? null;
     };
 
@@ -161,10 +165,15 @@ export default function ExamReview() {
         return (submission.gradeOverrides || []).find(g => g.questionId?.toString() === qId?.toString());
     };
 
-    // Compute per-question auto score for MCQ
+    // Compute per-question auto score (MCQ, True/False, and OpenAI Descriptive)
     const autoScore = (q) => {
-        const ans = getStudentAnswer(q._id);
+        const ansObj = getStudentAnswerObj(q._id);
+        const ans = ansObj?.response;
         if (q.type === 'mcq' && ans === q.correctAnswer) return q.marks;
+        if (q.type === 'truefalse' && ans === q.correctAnswer) return q.marks;
+        if (q.type === 'descriptive' && ansObj?.aiScore !== undefined && ansObj?.aiScore !== null) {
+            return ansObj.aiScore;
+        }
         return 0;
     };
 
@@ -217,7 +226,7 @@ export default function ExamReview() {
                     </div>
                     <div className="er-score-detail">
                         <span>Violations</span>
-                        <strong>{(submission.tabSwitchCount || 0) + (submission.fullscreenExitCount || 0)}</strong>
+                        <strong>{(submission.tabSwitchCount || 0) + (submission.fullscreenExitCount || 0) + (submission.noFaceCount || 0)}</strong>
                     </div>
                     <div className="er-score-detail">
                         <span>Published</span>
@@ -229,11 +238,12 @@ export default function ExamReview() {
             {/* ── Questions ── */}
             <div className="er-questions">
                 {questions.map((q, qi) => {
-                    const studentAns = getStudentAnswer(q._id);
-                    const override   = getOverride(q._id);
-                    const qScore     = effectiveQScore(q);
-                    const isCorrectMCQ = q.type === 'mcq' && studentAns === q.correctAnswer;
-                    const isWrongMCQ   = q.type === 'mcq' && studentAns !== q.correctAnswer;
+                    const studentAnsObj = getStudentAnswerObj(q._id);
+                    const studentAns    = studentAnsObj?.response ?? null;
+                    const override      = getOverride(q._id);
+                    const qScore        = effectiveQScore(q);
+                    const isCorrectMCQ  = q.type === 'mcq' && studentAns === q.correctAnswer;
+                    const isWrongMCQ    = q.type === 'mcq' && studentAns !== q.correctAnswer;
 
                     return (
                         <div
@@ -249,7 +259,7 @@ export default function ExamReview() {
                                     {isWrongMCQ   && <span className="er-wrong-indicator">Incorrect</span>}
                                     {q.type !== 'mcq' && q.type !== 'truefalse' && (
                                         <span className="er-reviewed-indicator">
-                                            {override ? 'Reviewed' : 'Pending'}
+                                            {override ? 'Proctor Reviewed' : studentAnsObj?.aiScore !== undefined && studentAnsObj?.aiScore !== null ? 'AI Evaluated' : 'Pending'}
                                         </span>
                                     )}
                                 </div>
@@ -258,7 +268,11 @@ export default function ExamReview() {
                                         {qScore}
                                     </span>
                                     <span className="er-qblock__score-max">/ {q.marks}</span>
-                                    {override && <span className="er-qblock__score-tag">Overridden</span>}
+                                    {override ? (
+                                        <span className="er-qblock__score-tag">Overridden</span>
+                                    ) : q.type === 'descriptive' && studentAnsObj?.aiScore !== undefined && studentAnsObj?.aiScore !== null ? (
+                                        <span className="er-qblock__score-tag er-qblock__score-tag--ai">AI Graded</span>
+                                    ) : null}
                                 </div>
                             </div>
 
@@ -278,6 +292,19 @@ export default function ExamReview() {
                             )}
                             {(q.type === 'descriptive' || q.type === 'numerical') && (
                                 <DescriptiveAnswer studentAnswer={studentAns} referenceAnswer={q.referenceAnswer} />
+                            )}
+
+                            {/* OpenAI Evaluation feedback for descriptive answers */}
+                            {q.type === 'descriptive' && studentAnsObj?.aiFeedback && (
+                                <div className="er-ai-feedback">
+                                    <div className="er-ai-feedback__header">
+                                        <span className="er-ai-feedback__badge">AI Evaluator Feedback</span>
+                                        <span className="er-ai-feedback__score">
+                                            AI Score: <strong>{studentAnsObj.aiScore ?? 0}</strong> / {q.marks}
+                                        </span>
+                                    </div>
+                                    <p className="er-ai-feedback__text">{studentAnsObj.aiFeedback}</p>
+                                </div>
                             )}
 
                             {/* Proctor feedback */}

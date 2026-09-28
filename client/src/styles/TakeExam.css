@@ -3,6 +3,14 @@
    NPTEL/GATE-style exam interface
    ======================================== */
 
+/* ── Keyframe animations ── */
+@keyframes spin    { to { transform: rotate(360deg); } }
+@keyframes fadeIn  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes efvPulse {
+    0%, 100% { transform: scale(1);     box-shadow: 0 0 40px rgba(239,68,68,0.4); }
+    50%       { transform: scale(1.08); box-shadow: 0 0 60px rgba(239,68,68,0.7); }
+}
+
 /* ── Loading & Submitted screens ── */
 .take-exam-loading { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; background:#f5f6fa; gap:1rem; color:#64748b; }
 .take-exam-spinner { width:40px; height:40px; border:3px solid #e2e8f0; border-top-color:#6366f1; border-radius:50%; animation:spin .8s linear infinite; }
@@ -79,7 +87,7 @@
 /* ── Main layout ── */
 .take-exam { display:flex; flex-direction:column; height:100vh; background:#f0f2f5; font-family:'Inter','Segoe UI',system-ui,sans-serif; overflow:hidden; }
 .take-exam__body { display:flex; flex:1; overflow:hidden; }
-.take-exam__main { flex:1; overflow-y:auto; padding:2.25rem 2.5rem 6.5rem; }
+.take-exam__main { flex:1; overflow-y:auto; padding:2.25rem 2.5rem 7rem; }
 .take-exam__sidebar { width:290px; flex-shrink:0; overflow-y:auto; border-left:1px solid #e2e8f0; background:#fff; padding-top:.5rem; }
 
 /* ── Exam Header ── */
@@ -228,7 +236,7 @@
 /* ── Persistent violation status bar ── */
 .anticheat-status-bar {
     position: fixed;
-    bottom: 72px; /* sits just above bottom controls */
+    bottom: 78px; /* sits just above 64px-tall bottom controls */
     left: 0; right: 0;
     display: flex;
     align-items: center;
@@ -275,4 +283,56 @@
     user-select: none;
     -webkit-user-select: none;
 }
+
+/* ── Violation Active Lockdown ── */
+.qp-container--disabled,
+.nav-panel--disabled,
+.exam-controls--disabled {
+    opacity: 0.45;
+    pointer-events: none !important;
+    filter: grayscale(0.3);
+    user-select: none;
+}
+
+.qp-option--disabled {
+    cursor: not-allowed !important;
+    opacity: 0.5;
+}
+
+.exam-lockdown-banner {
+    position: sticky;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: linear-gradient(135deg, #b91c1c, #7f1d1d);
+    color: #ffffff;
+    padding: 0.75rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1.25rem;
+    font-size: 0.88rem;
+    font-weight: 700;
+    z-index: 110;
+    box-shadow: 0 4px 16px rgba(185, 28, 28, 0.35);
+}
+
+.exam-lockdown-banner button {
+    background: #ffffff;
+    color: #991b1b;
+    border: none;
+    font-weight: 800;
+    padding: 0.35rem 0.85rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    transition: all 0.2s;
+    font-family: inherit;
+}
+
+.exam-lockdown-banner button:hover {
+    background: #fee2e2;
+    transform: scale(1.02);
+}
+
 

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import examService from '../../services/examService';
 import toast from 'react-hot-toast';
 
@@ -11,6 +12,7 @@ const STATUS_COLORS = {
 };
 
 export default function AdminManageExams() {
+    const navigate = useNavigate();
     const [exams, setExams] = useState([]);
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState('all');
@@ -46,11 +48,17 @@ export default function AdminManageExams() {
 
     return (
         <div className="page-container">
-            <div className="page-header">
+            <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                     <h1 className="page-title">All Exams</h1>
                     <p className="page-subtitle">System-wide exam oversight — all proctors</p>
                 </div>
+                <button
+                    style={{ background: 'var(--primary, #6366f1)', color: '#fff', border: 'none', padding: '0.55rem 1.15rem', borderRadius: '8px', fontWeight: '600', cursor: 'pointer' }}
+                    onClick={() => navigate('/admin/exams/create')}
+                >
+                    + Create Exam
+                </button>
             </div>
 
             <div className="exam-list__filters">

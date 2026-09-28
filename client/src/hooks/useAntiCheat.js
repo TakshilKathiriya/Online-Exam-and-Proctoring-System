@@ -86,14 +86,23 @@ export function useAntiCheat(active, onViolation, tabSwitchLimit = 3) {
             fire('right_click');
         };
 
-        // ── 6. Keyboard shortcut blocking ──────────────────────────────────────
+        // ── 6. Keyboard shortcut blocking & F11 Fullscreen Handler ──────────
         const blockedKeys = new Set([
-            'F12', 'F11', 'F10', 'F5', 'PrintScreen',
+            'F12', 'F10', 'F5', 'PrintScreen',
         ]);
         const handleKeyDown = (e) => {
             const ctrl  = e.ctrlKey || e.metaKey;
             const shift = e.shiftKey;
             const key   = e.key;
+
+            // F11: Restore fullscreen mode when out of fullscreen
+            if (key === 'F11') {
+                e.preventDefault();
+                if (!document.fullscreenElement) {
+                    enterFullscreen();
+                }
+                return;
+            }
 
             // Block developer tool shortcuts
             if (blockedKeys.has(key)) { e.preventDefault(); return; }
@@ -139,8 +148,10 @@ export function useAntiCheat(active, onViolation, tabSwitchLimit = 3) {
         document.addEventListener('contextmenu', handleContextMenu);
         document.addEventListener('keydown', handleKeyDown, { capture: true });
 
-        // Request fullscreen on mount
-        enterFullscreen();
+        // NOTE: Do NOT call enterFullscreen() here — browsers block fullscreen
+        // requests that are not initiated by a direct user gesture (click/keypress).
+        // Fullscreen is requested when the student clicks the fullscreen button
+        // or presses F11.
 
         return () => {
             document.removeEventListener('visibilitychange', handleVisibilityChange);

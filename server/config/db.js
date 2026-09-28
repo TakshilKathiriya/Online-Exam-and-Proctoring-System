@@ -26,17 +26,15 @@ const seedAdminUser = async () => {
         isVerified: true,
         isApproved: true,
       });
-      console.log(`🔑 Single Admin created -> Email: ${adminEmail} | Password: ${adminPassword}`);
+      console.log(`Initial Admin user initialized for ${adminEmail}`);
     } else {
       adminUser.name = adminName;
-      adminUser.email = adminEmail;
-      adminUser.password = adminPassword;
       adminUser.role = ROLES.ADMIN;
       adminUser.isActive = true;
       adminUser.isVerified = true;
       adminUser.isApproved = true;
       await adminUser.save();
-      console.log(`🔑 Single Admin synced -> Email: ${adminEmail} | Password: ${adminPassword}`);
+      console.log(`Admin account verified for ${adminEmail}`);
     }
   } catch (err) {
     console.error('Error seeding admin user:', err.message);

@@ -20,10 +20,12 @@ export const AuthProvider = ({ children }) => {
             const res = await authService.getMe();
             setUser(res.data.data);
             setError(null);
+            return res.data.data;
         } catch (err) {
             localStorage.removeItem('token');
             setUser(null);
             setError(null);
+            return null;
         } finally {
             setLoading(false);
         }

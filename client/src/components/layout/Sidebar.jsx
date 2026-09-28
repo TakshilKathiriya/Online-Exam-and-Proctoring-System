@@ -1,10 +1,14 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
 import { ROLES } from '../../utils/constants';
 
 const Sidebar = ({ isOpen, onClose }) => {
     const { user } = useAuth();
+    const location = useLocation();
+
+    // Never show sidebar on the exam-taking page
+    if (location.pathname.includes('/take')) return null;
 
     const getNavItems = () => {
         if (!user) return [];

@@ -1,9 +1,12 @@
 const Exam = require('../models/Exam');
 const Question = require('../models/Question');
 const Submission = require('../models/Submission');
+const Violation = require('../models/Violation');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { SUBMISSION_STATUS, QUESTION_TYPES, ROLES, getGradeLetter } = require('../utils/constants');
+const { uploadViolationSnapshot } = require('../utils/cloudinary');
+const { evaluateDescriptiveAnswer } = require('../utils/gradingEngine');
 
 // ── Helper: Fisher-Yates shuffle (returns new array) ─────────────────────────
 const shuffleArray = (arr) => {
@@ -34,20 +37,32 @@ const autoGrade = (questions, answers) => {
 const finaliseSubmission = async (submission, submissionId) => {
     const exam = await Exam.findById(submission.examId).populate('questions');
     if (!exam) return null;
+
+    // 1. Auto-grade MCQs instantly (no I/O)
     const mcqScore = autoGrade(exam.questions, submission.answers);
+
+    // 2. Check if exam contains descriptive questions requiring evaluation
+    const descriptiveQuestions = exam.questions.filter(q => q.type === QUESTION_TYPES.DESCRIPTIVE);
+    const hasDescriptive = descriptiveQuestions.length > 0;
+
+    const totalScore = Math.round(mcqScore * 10) / 10;
     const maxScore = exam.totalMarks;
-    const percentage = maxScore > 0 ? Math.round((mcqScore / maxScore) * 100) : 0;
+    const percentage = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0;
     const now = new Date();
-    submission.totalScore = mcqScore;
+
+    submission.totalScore = totalScore;
     submission.maxScore = maxScore;
     submission.percentage = percentage;
     submission.gradeLetter = getGradeLetter(percentage);
     submission.status = SUBMISSION_STATUS.SUBMITTED;
+    submission.evaluationStatus = hasDescriptive ? 'pending' : 'evaluated';
     submission.submittedAt = now;
     submission.timeSpent = Math.round((now - submission.startedAt) / 1000);
+    submission.markModified('answers');
     await submission.save();
     return submission;
 };
+
 
 /**
  * @desc    Start an exam — create a new Submission document
@@ -83,11 +98,32 @@ const startExam = asyncHandler(async (req, res) => {
         const orderedQuestions = existing.questionOrder.length > 0
             ? existing.questionOrder.map(id => exam.questions.find(q => q._id.toString() === id.toString())).filter(Boolean)
             : exam.questions;
+
+        // Compute authoritative time remaining from server-stored deadline
+        // Falls back to full duration if deadline was never set (legacy submissions)
+        const serverTimeRemaining = existing.examDeadline
+            ? Math.max(0, Math.round((new Date(existing.examDeadline) - Date.now()) / 1000))
+            : exam.duration * 60;
+
+        // If deadline already passed, auto-submit immediately
+        if (existing.examDeadline && Date.now() > new Date(existing.examDeadline)) {
+            await finaliseSubmission(existing, existing._id.toString());
+            return sendSuccess(res, 200, 'Time expired — exam auto-submitted on resume', {
+                submission: existing,
+                exam,
+                questions: orderedQuestions,
+                optionOrders: existing.optionOrders ? Object.fromEntries(existing.optionOrders) : {},
+                timeRemaining: 0,
+                autoSubmittedOnResume: true,
+            });
+        }
+
         return sendSuccess(res, 200, 'Resuming existing submission', {
             submission: existing,
             exam,
             questions: orderedQuestions,
             optionOrders: existing.optionOrders ? Object.fromEntries(existing.optionOrders) : {},
+            timeRemaining: serverTimeRemaining,
         });
     }
 
@@ -110,6 +146,9 @@ const startExam = asyncHandler(async (req, res) => {
         status: 'unvisited',
     }));
 
+    // Compute a fixed server-side deadline for this student's attempt
+    const examDeadline = new Date(now.getTime() + exam.duration * 60 * 1000 + 30 * 1000); // +30s grace
+
     const submission = await Submission.create({
         studentId: req.user._id,
         examId,
@@ -119,6 +158,7 @@ const startExam = asyncHandler(async (req, res) => {
         optionOrders,
         maxScore: exam.totalMarks,
         startedAt: now,
+        examDeadline,
     });
 
     sendSuccess(res, 201, 'Exam started', {
@@ -126,6 +166,7 @@ const startExam = asyncHandler(async (req, res) => {
         exam,
         questions: shuffledQuestions,
         optionOrders,
+        timeRemaining: exam.duration * 60, // full duration for fresh start (seconds)
     });
 });
 
@@ -146,6 +187,20 @@ const saveAnswer = asyncHandler(async (req, res) => {
     }
     if (submission.status === SUBMISSION_STATUS.SUBMITTED) {
         return sendError(res, 400, 'Exam already submitted.');
+    }
+
+    // ── Server-side deadline enforcement ─────────────────────────────────────
+    if (submission.examDeadline && Date.now() > new Date(submission.examDeadline)) {
+        await finaliseSubmission(submission, submissionId);
+        return sendSuccess(res, 200, 'Time expired — exam auto-submitted', {
+            autoSubmitted: true,
+            autoSubmitReason: 'time_expired',
+            totalScore: submission.totalScore,
+            maxScore: submission.maxScore,
+            percentage: submission.percentage,
+            gradeLetter: submission.gradeLetter,
+            timeSpent: submission.timeSpent,
+        });
     }
 
     // Upsert answer
@@ -228,7 +283,7 @@ const updateQuestionState = asyncHandler(async (req, res) => {
  */
 const logViolation = asyncHandler(async (req, res) => {
     const { submissionId } = req.params;
-    const { event } = req.body;
+    const { event, screenshot } = req.body;
 
     const submission = await Submission.findById(submissionId);
     if (!submission) return sendError(res, 404, 'Submission not found.');
@@ -240,25 +295,16 @@ const logViolation = asyncHandler(async (req, res) => {
             autoSubmitted: false,
             tabSwitchCount: submission.tabSwitchCount,
             fullscreenExitCount: submission.fullscreenExitCount,
+            noFaceCount: submission.noFaceCount || 0,
         });
     }
 
-    if (event === 'tab_switch') submission.tabSwitchCount += 1;
-    if (event === 'fullscreen_exit') submission.fullscreenExitCount += 1;
-    if (event === 'copy_paste') submission.copyPasteCount += 1;
-
-    await submission.save();
-
-    // ── Auto-submit if tab-switch limit is exceeded ───────────────────────────
-    const exam = await Exam.findById(submission.examId);
-    const tabSwitchLimit = exam?.proctoringRules?.tabSwitchLimit ?? 3;
-
-    if (event === 'tab_switch' && submission.tabSwitchCount >= tabSwitchLimit) {
+    // ── Server-side deadline enforcement ─────────────────────────────────────
+    if (submission.examDeadline && Date.now() > new Date(submission.examDeadline)) {
         await finaliseSubmission(submission, submissionId);
-        return sendSuccess(res, 200, 'Violation logged — exam auto-submitted due to tab switch limit', {
+        return sendSuccess(res, 200, 'Time expired — exam auto-submitted', {
             autoSubmitted: true,
-            tabSwitchCount: submission.tabSwitchCount,
-            fullscreenExitCount: submission.fullscreenExitCount,
+            autoSubmitReason: 'time_expired',
             totalScore: submission.totalScore,
             maxScore: submission.maxScore,
             percentage: submission.percentage,
@@ -267,11 +313,113 @@ const logViolation = asyncHandler(async (req, res) => {
         });
     }
 
+    if (event === 'tab_switch') submission.tabSwitchCount += 1;
+    if (event === 'fullscreen_exit') submission.fullscreenExitCount += 1;
+    if (event === 'copy_paste') submission.copyPasteCount += 1;
+    if (event === 'no_face') submission.noFaceCount = (submission.noFaceCount || 0) + 1;
+    if (event === 'multiple_faces') submission.multipleFaceCount = (submission.multipleFaceCount || 0) + 1;
+
+    await submission.save();
+
+    // ── Check auto-submit thresholds BEFORE expensive I/O ────────────────────
+    const exam = await Exam.findById(submission.examId);
+    const tabSwitchLimit = exam?.proctoringRules?.tabSwitchLimit ?? 3;
+    const enableNoFaceLimit = exam?.proctoringRules?.enableNoFaceLimit !== false;
+    const noFaceLimit = exam?.proctoringRules?.noFaceLimit ?? 1;
+    const multipleFaceLimit = exam?.proctoringRules?.multipleFaceLimit ?? 1;
+    const fullscreenExitLimit = exam?.proctoringRules?.fullscreenExitLimit ?? 3;
+    const totalViolationLimit = exam?.proctoringRules?.totalViolationLimit ?? 6;
+
+    const totalViolations = (submission.tabSwitchCount || 0) +
+                            (submission.fullscreenExitCount || 0) +
+                            (submission.noFaceCount || 0) +
+                            (submission.multipleFaceCount || 0) +
+                            (submission.copyPasteCount || 0);
+
+    // ── Upload snapshot + persist Violation record in background ─────────────
+    // These are fire-and-forget — they don't affect the response or auto-submit logic.
+    const severityMap = { devtools_open: 'critical', no_face: 'high', tab_switch: 'high', multiple_faces: 'high', fullscreen_exit: 'medium', copy_paste: 'low', right_click: 'low' };
+    const descriptionMap = { tab_switch: 'Student switched away from exam tab/window', no_face: 'No face detected in webcam proctoring feed', multiple_faces: 'Multiple faces detected in webcam proctoring feed', fullscreen_exit: 'Student exited required fullscreen mode', copy_paste: 'Clipboard copy or paste attempt intercepted', devtools_open: 'Browser developer tools opened', right_click: 'Context menu right-click attempt blocked' };
+
+    (async () => {
+        let screenshotUrl = '';
+        if (screenshot) {
+            try {
+                screenshotUrl = await uploadViolationSnapshot(screenshot, {
+                    examId: submission.examId,
+                    studentId: submission.studentId,
+                    violationType: event,
+                });
+            } catch (uploadErr) {
+                console.error('Failed to upload violation snapshot:', uploadErr.message);
+            }
+        }
+        try {
+            await Violation.create({
+                studentId: submission.studentId,
+                examId: submission.examId,
+                submissionId: submission._id,
+                type: event,
+                severity: severityMap[event] || 'medium',
+                description: descriptionMap[event] || `Anti-cheat violation: ${event}`,
+                screenshotUrl: screenshotUrl || '',
+            });
+        } catch (vErr) {
+            console.error('Failed to persist Violation record:', vErr.message);
+        }
+    })();
+
+    // ── Helper to formulate auto-submit payload ───────────────────────────────
+    const autoSubmitPayload = (reason) => ({
+        autoSubmitted: true,
+        autoSubmitReason: reason,
+        tabSwitchCount: submission.tabSwitchCount,
+        fullscreenExitCount: submission.fullscreenExitCount,
+        noFaceCount: submission.noFaceCount || 0,
+        multipleFaceCount: submission.multipleFaceCount || 0,
+        totalScore: submission.totalScore,
+        maxScore: submission.maxScore,
+        percentage: submission.percentage,
+        gradeLetter: submission.gradeLetter,
+        timeSpent: submission.timeSpent,
+    });
+
+    if (event === 'tab_switch' && submission.tabSwitchCount >= tabSwitchLimit) {
+        await finaliseSubmission(submission, submissionId);
+        return sendSuccess(res, 200, 'Violation logged — exam auto-submitted due to tab switch limit', autoSubmitPayload('tab_switch_limit'));
+    }
+
+    if (event === 'no_face' && enableNoFaceLimit && (submission.noFaceCount || 0) >= noFaceLimit) {
+        await finaliseSubmission(submission, submissionId);
+        return sendSuccess(res, 200, 'Violation logged — exam auto-submitted due to no-face limit', autoSubmitPayload('no_face_limit'));
+    }
+
+    if (event === 'multiple_faces' && (submission.multipleFaceCount || 0) >= multipleFaceLimit) {
+        await finaliseSubmission(submission, submissionId);
+        return sendSuccess(res, 200, 'Violation logged — exam auto-submitted due to multiple faces limit', autoSubmitPayload('multiple_faces_limit'));
+    }
+
+    if (event === 'fullscreen_exit' && submission.fullscreenExitCount >= fullscreenExitLimit) {
+        await finaliseSubmission(submission, submissionId);
+        return sendSuccess(res, 200, 'Violation logged — exam auto-submitted due to fullscreen exit limit', autoSubmitPayload('fullscreen_exit_limit'));
+    }
+
+    if (totalViolations >= totalViolationLimit) {
+        await finaliseSubmission(submission, submissionId);
+        return sendSuccess(res, 200, 'Violation logged — exam auto-submitted due to excessive violations', autoSubmitPayload('violation_limit'));
+    }
+
     sendSuccess(res, 200, 'Violation logged', {
         autoSubmitted: false,
         tabSwitchCount: submission.tabSwitchCount,
         fullscreenExitCount: submission.fullscreenExitCount,
+        noFaceCount: submission.noFaceCount || 0,
+        multipleFaceCount: submission.multipleFaceCount || 0,
         remainingTabSwitches: Math.max(0, tabSwitchLimit - submission.tabSwitchCount),
+        remainingNoFace: enableNoFaceLimit ? Math.max(0, noFaceLimit - (submission.noFaceCount || 0)) : null,
+        remainingMultipleFaces: Math.max(0, multipleFaceLimit - (submission.multipleFaceCount || 0)),
+        remainingFullscreenExits: Math.max(0, fullscreenExitLimit - submission.fullscreenExitCount),
+        remainingTotalViolations: Math.max(0, totalViolationLimit - totalViolations),
     });
 });
 
@@ -299,15 +447,29 @@ const submitExam = asyncHandler(async (req, res) => {
         });
     }
 
-    await finaliseSubmission(submission, submissionId);
+    // ── Fast submit: mark SUBMITTED immediately, grade in background ─────────
+    // This makes the student response instant (< 200ms) instead of waiting
+    // for OpenAI API calls (which can take 5-15 seconds per descriptive question).
+    const now = new Date();
+    submission.status = SUBMISSION_STATUS.SUBMITTED;
+    submission.submittedAt = now;
+    submission.timeSpent = Math.round((now - submission.startedAt) / 1000);
+    await submission.save();
 
+    // Respond immediately — the student is done
     sendSuccess(res, 200, 'Exam submitted successfully', {
         submissionId: submission._id,
-        totalScore: submission.totalScore,
+        totalScore: null,     // grading is in progress
         maxScore: submission.maxScore,
-        percentage: submission.percentage,
-        gradeLetter: submission.gradeLetter,
+        percentage: null,
+        gradeLetter: null,
         timeSpent: submission.timeSpent,
+        gradingStatus: 'pending', // client can poll or show "Grading in progress"
+    });
+
+    // Run full grading in the background — does not block the response
+    finaliseSubmission(submission, submissionId).catch(err => {
+        console.error(`[Submit] Background grading failed for ${submissionId}:`, err.message);
     });
 });
 
@@ -425,7 +587,7 @@ const overrideScore = asyncHandler(async (req, res) => {
     }
 
     // Recalculate total score using overrides
-    // For each question: use override if present, else use auto-graded MCQ score
+    // For each question: use override if present, else use auto-graded MCQ / AI descriptive score
     let newTotal = 0;
     for (const q of exam.questions) {
         const qId = q._id.toString();
@@ -438,8 +600,13 @@ const overrideScore = asyncHandler(async (req, res) => {
             if (ans && ans.response && ans.response === q.correctAnswer) {
                 newTotal += q.marks;
             }
+        } else if (q.type === QUESTION_TYPES.DESCRIPTIVE) {
+            // Use AI evaluated score if not manually overridden
+            const ans = submission.answers.find(a => a.questionId.toString() === qId);
+            if (ans && ans.aiScore !== null && ans.aiScore !== undefined) {
+                newTotal += ans.aiScore;
+            }
         }
-        // Descriptive without override = 0 marks
     }
 
     const maxScore = exam.totalMarks;
@@ -486,6 +653,334 @@ const publishResults = asyncHandler(async (req, res) => {
     });
 });
 
+/**
+ * @desc    Proctor or Admin batch evaluates all submitted attempts of an exam
+ * @route   POST /api/v1/submissions/exam/:examId/evaluate-all
+ * @access  Proctor (exam owner) | Admin
+ */
+const evaluateExamSubmissions = asyncHandler(async (req, res) => {
+    const { examId } = req.params;
+
+    const exam = await Exam.findById(examId).populate('questions');
+    if (!exam) return sendError(res, 404, 'Exam not found.');
+    if (req.user.role === ROLES.PROCTOR &&
+        exam.createdBy.toString() !== req.user._id.toString()) {
+        return sendError(res, 403, 'Access denied.');
+    }
+
+    const submissions = await Submission.find({
+        examId,
+        status: SUBMISSION_STATUS.SUBMITTED,
+    });
+
+    if (!submissions || submissions.length === 0) {
+        return sendSuccess(res, 200, 'No submissions found to evaluate.', { evaluatedCount: 0 });
+    }
+
+    const descriptiveQuestions = exam.questions.filter(q => q.type === QUESTION_TYPES.DESCRIPTIVE);
+    const maxScore = exam.totalMarks;
+
+    for (const submission of submissions) {
+        let descriptiveScore = 0;
+
+        if (descriptiveQuestions.length > 0) {
+            const evalResults = await Promise.all(
+                descriptiveQuestions.map(async (q) => {
+                    const ansIdx = submission.answers.findIndex(
+                        a => a.questionId.toString() === q._id.toString()
+                    );
+                    const studentResponse = ansIdx >= 0 ? submission.answers[ansIdx].response : null;
+
+                    const aiEval = await evaluateDescriptiveAnswer({
+                        questionText: q.questionText,
+                        referenceAnswer: q.referenceAnswer,
+                        studentAnswer: studentResponse,
+                        maxMarks: q.marks,
+                    });
+
+                    return { q, ansIdx, aiEval };
+                })
+            );
+
+            for (const { q, ansIdx, aiEval } of evalResults) {
+                if (ansIdx >= 0) {
+                    submission.answers[ansIdx].aiScore = aiEval.score;
+                    submission.answers[ansIdx].aiFeedback = aiEval.feedback;
+                    submission.answers[ansIdx].evaluatedAt = new Date();
+                } else {
+                    submission.answers.push({
+                        questionId: q._id,
+                        type: QUESTION_TYPES.DESCRIPTIVE,
+                        response: null,
+                        aiScore: 0,
+                        aiFeedback: 'No answer was provided by the student.',
+                        evaluatedAt: new Date(),
+                    });
+                }
+                descriptiveScore += (aiEval.score || 0);
+            }
+        }
+
+        const mcqScore = autoGrade(exam.questions, submission.answers);
+        const totalScore = Math.round((mcqScore + descriptiveScore) * 10) / 10;
+        const percentage = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0;
+
+        submission.totalScore = totalScore;
+        submission.maxScore = maxScore;
+        submission.percentage = percentage;
+        submission.gradeLetter = getGradeLetter(percentage);
+        submission.evaluationStatus = 'evaluated';
+
+        if (submission.gradeOverrides && submission.gradeOverrides.length > 0) {
+            let overriddenTotal = 0;
+            for (const q of exam.questions) {
+                const qId = q._id.toString();
+                const override = submission.gradeOverrides.find(g => g.questionId.toString() === qId);
+                if (override) {
+                    overriddenTotal += override.awardedMarks;
+                } else if (q.type === QUESTION_TYPES.MCQ) {
+                    const ans = submission.answers.find(a => a.questionId.toString() === qId);
+                    if (ans && ans.response && ans.response === q.correctAnswer) {
+                        overriddenTotal += q.marks;
+                    }
+                } else if (q.type === QUESTION_TYPES.DESCRIPTIVE) {
+                    const ans = submission.answers.find(a => a.questionId.toString() === qId);
+                    if (ans && ans.aiScore !== null && ans.aiScore !== undefined) {
+                        overriddenTotal += ans.aiScore;
+                    }
+                }
+            }
+            submission.overriddenTotalScore = Math.round(overriddenTotal * 10) / 10;
+            submission.overriddenPercentage = maxScore > 0 ? Math.round((overriddenTotal / maxScore) * 100) : 0;
+            submission.overriddenGradeLetter = getGradeLetter(submission.overriddenPercentage);
+        }
+
+        submission.markModified('answers');
+        await submission.save();
+    }
+
+    sendSuccess(res, 200, `Successfully evaluated ${submissions.length} submission(s).`, {
+        evaluatedCount: submissions.length,
+    });
+});
+
+/**
+ * @desc    Proctor or Admin re-runs AI evaluation on all descriptive questions of a submission
+ * @route   POST /api/v1/submissions/:submissionId/re-evaluate
+ * @access  Proctor / Admin
+ */
+const reEvaluateSubmission = asyncHandler(async (req, res) => {
+    const { submissionId } = req.params;
+
+    const submission = await Submission.findById(submissionId);
+    if (!submission) return sendError(res, 404, 'Submission not found.');
+
+    const exam = await Exam.findById(submission.examId).populate('questions');
+    if (!exam) return sendError(res, 404, 'Exam not found.');
+
+    if (req.user.role === ROLES.PROCTOR && exam.createdBy.toString() !== req.user._id.toString()) {
+        return sendError(res, 403, 'Access denied.');
+    }
+
+    let descriptiveScore = 0;
+    for (const q of exam.questions) {
+        if (q.type === QUESTION_TYPES.DESCRIPTIVE) {
+            const ansIdx = submission.answers.findIndex(
+                a => a.questionId.toString() === q._id.toString()
+            );
+            const studentResponse = ansIdx >= 0 ? submission.answers[ansIdx].response : null;
+
+            const aiEval = await evaluateDescriptiveAnswer({
+                questionText: q.questionText,
+                referenceAnswer: q.referenceAnswer,
+                studentAnswer: studentResponse,
+                maxMarks: q.marks,
+            });
+
+            if (ansIdx >= 0) {
+                submission.answers[ansIdx].aiScore = aiEval.score;
+                submission.answers[ansIdx].aiFeedback = aiEval.feedback;
+                submission.answers[ansIdx].evaluatedAt = new Date();
+            } else {
+                submission.answers.push({
+                    questionId: q._id,
+                    type: QUESTION_TYPES.DESCRIPTIVE,
+                    response: null,
+                    aiScore: 0,
+                    aiFeedback: 'No answer was provided by the student.',
+                    evaluatedAt: new Date(),
+                });
+            }
+            descriptiveScore += (aiEval.score || 0);
+        }
+    }
+
+    const mcqScore = autoGrade(exam.questions, submission.answers);
+    const totalScore = Math.round((mcqScore + descriptiveScore) * 10) / 10;
+    const maxScore = exam.totalMarks;
+    const percentage = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0;
+
+    submission.totalScore = totalScore;
+    submission.maxScore = maxScore;
+    submission.percentage = percentage;
+    submission.gradeLetter = getGradeLetter(percentage);
+    submission.evaluationStatus = 'evaluated';
+
+    // If grade overrides were already applied, recalculate total with overrides taking priority
+    if (submission.gradeOverrides && submission.gradeOverrides.length > 0) {
+        let overriddenTotal = 0;
+        for (const q of exam.questions) {
+            const qId = q._id.toString();
+            const override = submission.gradeOverrides.find(g => g.questionId.toString() === qId);
+            if (override) {
+                overriddenTotal += override.awardedMarks;
+            } else if (q.type === QUESTION_TYPES.MCQ) {
+                const ans = submission.answers.find(a => a.questionId.toString() === qId);
+                if (ans && ans.response && ans.response === q.correctAnswer) {
+                    overriddenTotal += q.marks;
+                }
+            } else if (q.type === QUESTION_TYPES.DESCRIPTIVE) {
+                const ans = submission.answers.find(a => a.questionId.toString() === qId);
+                if (ans && ans.aiScore !== null && ans.aiScore !== undefined) {
+                    overriddenTotal += ans.aiScore;
+                }
+            }
+        }
+        submission.overriddenTotalScore = Math.round(overriddenTotal * 10) / 10;
+        submission.overriddenPercentage = maxScore > 0 ? Math.round((overriddenTotal / maxScore) * 100) : 0;
+        submission.overriddenGradeLetter = getGradeLetter(submission.overriddenPercentage);
+    }
+
+    submission.markModified('answers');
+    await submission.save();
+
+    sendSuccess(res, 200, 'Submission re-evaluated by AI successfully', submission);
+});
+
+/**
+ * @desc    Evaluate a single descriptive answer using OpenAI on demand
+ * @route   POST /api/v1/submissions/:submissionId/evaluate-answer
+ * @access  Proctor (exam owner) | Admin
+ * @body    { questionId }
+ */
+const evaluateSingleAnswer = asyncHandler(async (req, res) => {
+    const { submissionId } = req.params;
+    const { questionId } = req.body;
+
+    if (!questionId) return sendError(res, 400, 'questionId is required.');
+
+    const submission = await Submission.findById(submissionId);
+    if (!submission) return sendError(res, 404, 'Submission not found.');
+    if (submission.status !== SUBMISSION_STATUS.SUBMITTED) {
+        return sendError(res, 400, 'Can only evaluate submitted submissions.');
+    }
+
+    const exam = await Exam.findById(submission.examId).populate('questions');
+    if (!exam) return sendError(res, 404, 'Exam not found.');
+    if (req.user.role === ROLES.PROCTOR && exam.createdBy.toString() !== req.user._id.toString()) {
+        return sendError(res, 403, 'Access denied.');
+    }
+
+    const question = exam.questions.find(q => q._id.toString() === questionId);
+    if (!question) return sendError(res, 404, 'Question not found in this exam.');
+    if (question.type !== QUESTION_TYPES.DESCRIPTIVE) {
+        return sendError(res, 400, 'Only descriptive questions can be AI-evaluated.');
+    }
+
+    const ansIdx = submission.answers.findIndex(a => a.questionId.toString() === questionId);
+    const studentResponse = ansIdx >= 0 ? submission.answers[ansIdx].response : null;
+
+    const aiEval = await evaluateDescriptiveAnswer({
+        questionText: question.questionText,
+        referenceAnswer: question.referenceAnswer,
+        studentAnswer: studentResponse,
+        maxMarks: question.marks,
+    });
+
+    if (ansIdx >= 0) {
+        submission.answers[ansIdx].aiScore = aiEval.score;
+        submission.answers[ansIdx].aiFeedback = aiEval.feedback;
+        submission.answers[ansIdx].evaluatedAt = new Date();
+    } else {
+        submission.answers.push({
+            questionId: question._id,
+            type: QUESTION_TYPES.DESCRIPTIVE,
+            response: null,
+            aiScore: aiEval.score,
+            aiFeedback: aiEval.feedback,
+            evaluatedAt: new Date(),
+        });
+    }
+
+    // Recalculate total score
+    const mcqScore = autoGrade(exam.questions, submission.answers);
+    let descriptiveScore = 0;
+    for (const q of exam.questions) {
+        if (q.type === QUESTION_TYPES.DESCRIPTIVE) {
+            const ans = submission.answers.find(a => a.questionId.toString() === q._id.toString());
+            if (ans && ans.aiScore !== null && ans.aiScore !== undefined) {
+                descriptiveScore += ans.aiScore;
+            }
+        }
+    }
+    const totalScore = Math.round((mcqScore + descriptiveScore) * 10) / 10;
+    const maxScore = exam.totalMarks;
+    const percentage = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0;
+    submission.totalScore = totalScore;
+    submission.maxScore = maxScore;
+    submission.percentage = percentage;
+    submission.gradeLetter = getGradeLetter(percentage);
+
+    // Recalculate overridden total if overrides present
+    if (submission.gradeOverrides && submission.gradeOverrides.length > 0) {
+        let overriddenTotal = 0;
+        for (const q of exam.questions) {
+            const qId = q._id.toString();
+            const override = submission.gradeOverrides.find(g => g.questionId.toString() === qId);
+            if (override) {
+                overriddenTotal += override.awardedMarks;
+            } else if (q.type === QUESTION_TYPES.MCQ) {
+                const ans = submission.answers.find(a => a.questionId.toString() === qId);
+                if (ans && ans.response && ans.response === q.correctAnswer) overriddenTotal += q.marks;
+            } else if (q.type === QUESTION_TYPES.DESCRIPTIVE) {
+                const ans = submission.answers.find(a => a.questionId.toString() === qId);
+                if (ans && ans.aiScore !== null && ans.aiScore !== undefined) overriddenTotal += ans.aiScore;
+            }
+        }
+        submission.overriddenTotalScore = Math.round(overriddenTotal * 10) / 10;
+        submission.overriddenPercentage = maxScore > 0 ? Math.round((overriddenTotal / maxScore) * 100) : 0;
+        submission.overriddenGradeLetter = getGradeLetter(submission.overriddenPercentage);
+    }
+
+    // Check if all descriptive questions have been evaluated
+    const allDescriptiveEvaluated = exam.questions
+        .filter(q => q.type === QUESTION_TYPES.DESCRIPTIVE)
+        .every(q => {
+            const ans = submission.answers.find(a => a.questionId.toString() === q._id.toString());
+            return ans && ans.aiScore !== null && ans.aiScore !== undefined;
+        });
+    if (allDescriptiveEvaluated) {
+        submission.evaluationStatus = 'evaluated';
+    }
+
+    submission.markModified('answers');
+    await submission.save();
+
+    sendSuccess(res, 200, 'Answer evaluated successfully', {
+        questionId,
+        aiScore: aiEval.score,
+        aiFeedback: aiEval.feedback,
+        evaluatedBy: aiEval.evaluatedBy,
+        evaluatedAt: submission.answers.find(a => a.questionId.toString() === questionId)?.evaluatedAt,
+        totalScore: submission.totalScore,
+        percentage: submission.percentage,
+        gradeLetter: submission.gradeLetter,
+        overriddenTotalScore: submission.overriddenTotalScore,
+        overriddenPercentage: submission.overriddenPercentage,
+        evaluationStatus: submission.evaluationStatus,
+    });
+});
+
 module.exports = {
     startExam,
     saveAnswer,
@@ -497,4 +992,8 @@ module.exports = {
     getExamSubmissions,
     overrideScore,
     publishResults,
+    evaluateExamSubmissions,
+    reEvaluateSubmission,
+    evaluateSingleAnswer,
 };
+

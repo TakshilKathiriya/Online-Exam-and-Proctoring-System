@@ -229,7 +229,7 @@ const ManageUsers = () => {
                                             {/* Auth Provider */}
                                             <td>
                                                 <span className="manage-users__provider-tag">
-                                                    {user.authProvider === 'google' ? '🌐 Google' : user.authProvider === 'both' ? '🔗 Google + Local' : '🔑 Password'}
+                                                    {user.authProvider === 'google' ? 'Google' : user.authProvider === 'both' ? 'Google + Local' : 'Password'}
                                                 </span>
                                             </td>
 
@@ -238,11 +238,11 @@ const ManageUsers = () => {
                                                 {user.role === 'proctor' ? (
                                                     user.isApproved ? (
                                                         <span className="manage-users__status-badge manage-users__status-badge--approved">
-                                                            ✓ Approved
+                                                            Approved
                                                         </span>
                                                     ) : (
                                                         <span className="manage-users__status-badge manage-users__status-badge--pending">
-                                                            ⏳ Pending Admin Review
+                                                            Pending Admin Review
                                                         </span>
                                                     )
                                                 ) : (

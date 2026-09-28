@@ -56,6 +56,11 @@ const examSchema = new mongoose.Schema(
         proctoringRules: {
             faceDetection: { type: Boolean, default: true },
             tabSwitchLimit: { type: Number, default: 3 },
+            enableNoFaceLimit: { type: Boolean, default: true },
+            noFaceLimit: { type: Number, default: 1, min: 1, max: 20 },
+            multipleFaceLimit: { type: Number, default: 1, min: 1, max: 20 },
+            fullscreenExitLimit: { type: Number, default: 3, min: 1, max: 20 },
+            totalViolationLimit: { type: Number, default: 6, min: 1, max: 50 },
             fullScreenRequired: { type: Boolean, default: true },
             blockCopyPaste: { type: Boolean, default: true },
             disableDevTools: { type: Boolean, default: true },

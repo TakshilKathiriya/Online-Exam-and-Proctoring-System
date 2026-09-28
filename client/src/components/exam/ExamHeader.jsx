@@ -15,7 +15,11 @@ export default function ExamHeader({
     tabSwitchCount,
     fullscreenExitCount,
     tabSwitchLimit = 3,
+    noFaceCount = 0,
+    noFaceLimit = 3,
+    enableNoFaceLimit = true,
     onSubmit,
+    onShowInstructions,
 }) {
     const timerClass = isCritical
         ? 'exam-header__timer exam-header__timer--critical'
@@ -23,7 +27,7 @@ export default function ExamHeader({
             ? 'exam-header__timer exam-header__timer--warning'
             : 'exam-header__timer';
 
-    const violations = tabSwitchCount + fullscreenExitCount;
+    const violations = tabSwitchCount + fullscreenExitCount + noFaceCount;
 
     return (
         <header className="exam-header">
@@ -44,6 +48,17 @@ export default function ExamHeader({
 
             {/* Right: controls */}
             <div className="exam-header__right">
+                {/* Info button */}
+                <button
+                    className="exam-header__fullscreen-btn"
+                    onClick={onShowInstructions}
+                    title="View Instructions"
+                    type="button"
+                    style={{ marginRight: '0.5rem', padding: '0.4rem 0.6rem' }}
+                >
+                    Instructions
+                </button>
+
                 {/* Fullscreen indicator */}
                 <button
                     className={`exam-header__fullscreen-btn${isFullscreen ? ' exam-header__fullscreen-btn--active' : ''}`}
@@ -61,6 +76,11 @@ export default function ExamHeader({
                     {tabSwitchCount > 0 && (
                         <span className={`exam-header__monitor-count${tabSwitchCount >= tabSwitchLimit ? ' exam-header__monitor-count--critical' : ''}`}>
                             Tabs: {tabSwitchCount}/{tabSwitchLimit}
+                        </span>
+                    )}
+                    {enableNoFaceLimit && noFaceCount > 0 && (
+                        <span className={`exam-header__monitor-count${noFaceCount >= noFaceLimit ? ' exam-header__monitor-count--critical' : ''}`}>
+                            Face: {noFaceCount}/{noFaceLimit}
                         </span>
                     )}
                 </div>

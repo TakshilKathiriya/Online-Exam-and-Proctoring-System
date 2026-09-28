@@ -1,14 +1,48 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import useAuth from '../../hooks/useAuth';
 import examService from '../../services/examService';
+
+// ── Helper: convert ISO date to datetime-local format ──────────────────────────
+function toDatetimeLocal(isoString) {
+    if (!isoString) return '';
+    const dt = new Date(isoString);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
 
 // ── Step 1: Exam Details Form ─────────────────────────────────────────────────
 const StepExamDetails = ({ data, onChange, onNext }) => {
+    const minDateTime = toDatetimeLocal(new Date());
+
     const handleSubmit = (e) => {
         e.preventDefault();
         if (!data.title || !data.subject || !data.duration || !data.startTime || !data.endTime) {
             toast.error('Please fill in all required fields.');
+            return;
+        }
+        const durationNum = Number(data.duration);
+        if (isNaN(durationNum) || durationNum < 1 || durationNum > 480) {
+            toast.error('Duration must be between 1 and 480 minutes.');
+            return;
+        }
+        const totalMarksNum = Number(data.totalMarks);
+        if (isNaN(totalMarksNum) || totalMarksNum < 1) {
+            toast.error('Total marks must be a positive number of at least 1.');
+            return;
+        }
+        const passingMarksNum = Number(data.passingMarks);
+        if (isNaN(passingMarksNum) || passingMarksNum < 0) {
+            toast.error('Passing marks cannot be negative.');
+            return;
+        }
+        if (passingMarksNum > totalMarksNum) {
+            toast.error('Passing marks cannot exceed total marks.');
+            return;
+        }
+        if (new Date(data.startTime) < new Date(Date.now() - 60000)) {
+            toast.error('Exam start time cannot be in the past. It must be scheduled from today onwards.');
             return;
         }
         if (new Date(data.endTime) <= new Date(data.startTime)) {
@@ -22,55 +56,76 @@ const StepExamDetails = ({ data, onChange, onNext }) => {
         <form onSubmit={handleSubmit} className="exam-wizard__form">
             <div className="exam-wizard__grid">
                 <div className="auth-form__field">
-                    <label className="auth-form__label">Exam Title *</label>
+                    <p className="auth-form__label">Exam Title *</p>
                     <input className="auth-form__input" value={data.title}
                         onChange={e => onChange('title', e.target.value)}
                         placeholder="e.g. Mid Semester Mathematics" maxLength={100} />
                 </div>
                 <div className="auth-form__field">
-                    <label className="auth-form__label">Subject *</label>
+                    <p className="auth-form__label">Subject *</p>
                     <input className="auth-form__input" value={data.subject}
                         onChange={e => onChange('subject', e.target.value)}
                         placeholder="e.g. Mathematics" />
                 </div>
                 <div className="auth-form__field">
-                    <label className="auth-form__label">Description</label>
+                    <p className="auth-form__label">Description</p>
                     <textarea className="auth-form__input exam-wizard__textarea" value={data.description}
                         onChange={e => onChange('description', e.target.value)}
                         placeholder="Optional exam description..." maxLength={500} rows={3} />
                 </div>
                 <div className="auth-form__field">
-                    <label className="auth-form__label">Duration (minutes) *</label>
+                    <p className="auth-form__label">Duration (minutes) *</p>
                     <input className="auth-form__input" type="number" min={1} max={480}
-                        value={data.duration} onChange={e => onChange('duration', e.target.value)}
+                        value={data.duration}
+                        onChange={e => {
+                            const val = e.target.value;
+                            if (val === '') { onChange('duration', ''); return; }
+                            const num = parseInt(val, 10);
+                            onChange('duration', isNaN(num) ? 1 : Math.max(1, Math.min(480, num)));
+                        }}
                         placeholder="60" />
                 </div>
                 <div className="auth-form__field">
-                    <label className="auth-form__label">Total Marks</label>
+                    <p className="auth-form__label">Total Marks</p>
                     <input className="auth-form__input" type="number" min={1}
-                        value={data.totalMarks} onChange={e => onChange('totalMarks', e.target.value)} />
+                        value={data.totalMarks}
+                        onChange={e => {
+                            const val = e.target.value;
+                            if (val === '') { onChange('totalMarks', ''); return; }
+                            const num = parseInt(val, 10);
+                            onChange('totalMarks', isNaN(num) ? 1 : Math.max(1, num));
+                        }} />
                 </div>
                 <div className="auth-form__field">
-                    <label className="auth-form__label">Passing Marks</label>
+                    <p className="auth-form__label">Passing Marks</p>
                     <input className="auth-form__input" type="number" min={0}
-                        value={data.passingMarks} onChange={e => onChange('passingMarks', e.target.value)} />
+                        value={data.passingMarks}
+                        onChange={e => {
+                            const val = e.target.value;
+                            if (val === '') { onChange('passingMarks', ''); return; }
+                            const num = parseInt(val, 10);
+                            onChange('passingMarks', isNaN(num) ? 0 : Math.max(0, num));
+                        }} />
                 </div>
                 <div className="auth-form__field">
-                    <label className="auth-form__label">Start Time *</label>
+                    <p className="auth-form__label">Start Time *</p>
                     <input className="auth-form__input" type="datetime-local"
+                        min={minDateTime}
                         value={data.startTime} onChange={e => onChange('startTime', e.target.value)} />
                 </div>
                 <div className="auth-form__field">
-                    <label className="auth-form__label">End Time *</label>
+                    <p className="auth-form__label">End Time *</p>
                     <input className="auth-form__input" type="datetime-local"
+                        min={data.startTime || minDateTime}
                         value={data.endTime} onChange={e => onChange('endTime', e.target.value)} />
                 </div>
             </div>
 
-            <div className="exam-wizard__section-title">Proctoring Rules</div>
+            <p className="exam-wizard__section-title">Proctoring Rules</p>
             <div className="exam-wizard__rules">
                 {[
                     ['faceDetection', 'Face Detection'],
+                    ['enableNoFaceLimit', 'Limit No-Face Violations'],
                     ['fullScreenRequired', 'Require Full Screen'],
                     ['blockCopyPaste', 'Block Copy/Paste'],
                     ['disableDevTools', 'Disable Dev Tools'],
@@ -82,15 +137,33 @@ const StepExamDetails = ({ data, onChange, onNext }) => {
                     </label>
                 ))}
                 <div className="auth-form__field">
-                    <label className="auth-form__label">Tab Switch Limit</label>
+                    <p className="auth-form__label">Tab Switch Limit</p>
                     <input className="auth-form__input" type="number" min={0} max={10}
                         value={data.proctoringRules.tabSwitchLimit}
-                        onChange={e => onChange('proctoringRules.tabSwitchLimit', parseInt(e.target.value))} />
+                        onChange={e => {
+                            const val = e.target.value;
+                            if (val === '') { onChange('proctoringRules.tabSwitchLimit', 0); return; }
+                            const num = parseInt(val, 10);
+                            onChange('proctoringRules.tabSwitchLimit', isNaN(num) ? 0 : Math.max(0, Math.min(10, num)));
+                        }} />
                 </div>
+                {data.proctoringRules.enableNoFaceLimit && (
+                    <div className="auth-form__field">
+                        <p className="auth-form__label">No-Face Limit (Auto-Submit)</p>
+                        <input className="auth-form__input" type="number" min={1} max={20}
+                            value={data.proctoringRules.noFaceLimit ?? 3}
+                            onChange={e => {
+                                const val = e.target.value;
+                                if (val === '') { onChange('proctoringRules.noFaceLimit', 1); return; }
+                                const num = parseInt(val, 10);
+                                onChange('proctoringRules.noFaceLimit', isNaN(num) ? 1 : Math.max(1, Math.min(20, num)));
+                            }} />
+                    </div>
+                )}
             </div>
 
             <div className="exam-wizard__actions">
-                <button type="submit" className="btn btn--primary">Next: Add Questions →</button>
+                <button type="submit" className="btn btn--primary">Next: Add Questions</button>
             </div>
         </form>
     );
@@ -164,11 +237,11 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
                             title="Click to edit this question">
                             <span className="exam-wizard__q-num">{i + 1}</span>
                             <span className="exam-wizard__q-badge">{q.type === 'mcq' ? 'MCQ' : 'Desc'}</span>
-                            {editIndex === i && <span className="exam-wizard__q-edit-badge">✏️ Editing</span>}
+                            {editIndex === i && <span className="exam-wizard__q-edit-badge">Editing</span>}
                             <span className="exam-wizard__q-text">{q.questionText}</span>
                             <span className="exam-wizard__q-marks">{q.marks} mk</span>
                             <button className="exam-wizard__q-remove" onClick={(e) => { e.stopPropagation(); onRemove(i); if (editIndex === i) handleCancelEdit(); }}
-                                title="Remove question">✕</button>
+                                title="Remove question">&times;</button>
                         </div>
                     ))}
                 </div>
@@ -187,7 +260,7 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
                 </div>
 
                 <div className="auth-form__field">
-                    <label className="auth-form__label">Question Text *</label>
+                    <p className="auth-form__label">Question Text *</p>
                     <textarea className="auth-form__input exam-wizard__textarea" rows={3}
                         value={form.questionText}
                         onChange={e => setForm(f => ({ ...f, questionText: e.target.value }))}
@@ -199,7 +272,7 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
                         <div className="exam-wizard__options">
                             {form.options.map((opt, i) => (
                                 <div key={i} className="auth-form__field">
-                                    <label className="auth-form__label">Option {String.fromCharCode(65 + i)}</label>
+                                    <p className="auth-form__label">Option {String.fromCharCode(65 + i)}</p>
                                     <input className="auth-form__input" value={opt}
                                         onChange={e => handleOptionChange(i, e.target.value)}
                                         placeholder={`Option ${String.fromCharCode(65 + i)}`} />
@@ -207,7 +280,7 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
                             ))}
                         </div>
                         <div className="auth-form__field">
-                            <label className="auth-form__label">Correct Answer *</label>
+                            <p className="auth-form__label">Correct Answer *</p>
                             <select className="auth-form__input" value={form.correctAnswer}
                                 onChange={e => setForm(f => ({ ...f, correctAnswer: e.target.value }))}>
                                 <option value="">Select correct option</option>
@@ -221,7 +294,7 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
 
                 {qType === 'descriptive' && (
                     <div className="auth-form__field">
-                        <label className="auth-form__label">Reference Answer (for AI grading)</label>
+                        <p className="auth-form__label">Reference Answer (for AI grading)</p>
                         <textarea className="auth-form__input exam-wizard__textarea" rows={4}
                             value={form.referenceAnswer}
                             onChange={e => setForm(f => ({ ...f, referenceAnswer: e.target.value }))}
@@ -230,14 +303,19 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
                 )}
 
                 <div className="auth-form__field">
-                    <label className="auth-form__label">Marks *</label>
-                    <input className="auth-form__input" type="number" min={1} value={form.marks}
-                        onChange={e => setForm(f => ({ ...f, marks: parseInt(e.target.value) || 1 }))} />
+                    <p className="auth-form__label">Marks *</p>
+                    <input className="auth-form__input" type="number" min={1} max={100} value={form.marks}
+                        onChange={e => {
+                            const val = e.target.value;
+                            if (val === '') { setForm(f => ({ ...f, marks: '' })); return; }
+                            const num = parseInt(val, 10);
+                            setForm(f => ({ ...f, marks: isNaN(num) ? 1 : Math.max(1, Math.min(100, num)) }));
+                        }} />
                 </div>
 
                 <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
                     <button type="button" className={`btn ${isEditing ? 'btn--primary' : 'btn--secondary'}`} onClick={handleAddOrUpdate}>
-                        {isEditing ? '✓ Update Question' : '+ Add Question'}
+                        {isEditing ? 'Update Question' : '+ Add Question'}
                     </button>
                     {isEditing && (
                         <button type="button" className="btn btn--ghost" onClick={handleCancelEdit}>
@@ -248,10 +326,10 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
             </div>
 
             <div className="exam-wizard__actions">
-                <button type="button" className="btn btn--ghost" onClick={onBack}>← Back</button>
+                <button type="button" className="btn btn--ghost" onClick={onBack}>Back</button>
                 <button type="button" className="btn btn--primary" onClick={onNext}
                     disabled={questions.length === 0}>
-                    Next: Review →
+                    Next: Review
                 </button>
             </div>
         </div>
@@ -270,7 +348,7 @@ const StepReview = ({ examData, questions, onBack, onSave, isSaving, isEditing }
             {marksMismatch && (
                 <div className="alert alert--warning" style={{ marginBottom: '1.25rem' }}>
                     <div className="alert__body">
-                        <span className="alert__icon">⚠️</span>
+                        <span className="alert__icon">!</span>
                         <div className="alert__content">
                             <p className="alert__title">Marks Mismatch</p>
                             <p className="alert__message">
@@ -283,55 +361,57 @@ const StepReview = ({ examData, questions, onBack, onSave, isSaving, isEditing }
             )}
 
             <div className="exam-wizard__review-card">
-                <h3 className="exam-wizard__review-title">📋 Exam Summary</h3>
+                <h3 className="exam-wizard__review-title">Exam Summary</h3>
                 <div className="exam-wizard__review-grid">
-                    <div><span className="label">Title</span><span>{examData.title}</span></div>
-                    <div><span className="label">Subject</span><span>{examData.subject}</span></div>
-                    <div><span className="label">Duration</span><span>{examData.duration} min</span></div>
-                    <div><span className="label">Total Marks</span><span>{examData.totalMarks}</span></div>
-                    <div><span className="label">Passing Marks</span><span>{examData.passingMarks}</span></div>
-                    <div><span className="label">Questions</span><span>{questions.length}</span></div>
+                    <div><p className="label">Title</p><p className="exam-wizard__review-val">{examData.title}</p></div>
+                    <div><p className="label">Subject</p><p className="exam-wizard__review-val">{examData.subject}</p></div>
+                    <div><p className="label">Duration</p><p className="exam-wizard__review-val">{examData.duration} min</p></div>
+                    <div><p className="label">Total Marks</p><p className="exam-wizard__review-val">{examData.totalMarks}</p></div>
+                    <div><p className="label">Passing Marks</p><p className="exam-wizard__review-val">{examData.passingMarks}</p></div>
+                    <div><p className="label">Questions</p><p className="exam-wizard__review-val">{questions.length}</p></div>
                     <div>
-                        <span className="label">Marks from questions</span>
-                        <span style={marksMismatch ? { color: '#f87171', fontWeight: 700 } : {}}>
+                        <p className="label">Marks from questions</p>
+                        <p className="exam-wizard__review-val" style={marksMismatch ? { color: '#f87171', fontWeight: 700 } : {}}>
                             {totalMarksFromQ}{marksMismatch ? ` (expected ${expectedMarks})` : ''}
-                        </span>
+                        </p>
                     </div>
-                    <div><span className="label">Start</span><span>{new Date(examData.startTime).toLocaleString()}</span></div>
-                    <div><span className="label">End</span><span>{new Date(examData.endTime).toLocaleString()}</span></div>
+                    <div><p className="label">Start</p><p className="exam-wizard__review-val">{new Date(examData.startTime).toLocaleString()}</p></div>
+                    <div><p className="label">End</p><p className="exam-wizard__review-val">{new Date(examData.endTime).toLocaleString()}</p></div>
+                    <div>
+                        <p className="label">Proctoring</p>
+                        <p className="exam-wizard__review-val">
+                            {examData.proctoringRules.faceDetection ? 'Face Detection' : 'No Face Detection'}
+                            {examData.proctoringRules.enableNoFaceLimit ? ` (Max ${examData.proctoringRules.noFaceLimit ?? 3} no-face warnings)` : ''}
+                            {` · Max ${examData.proctoringRules.tabSwitchLimit} tab switches`}
+                        </p>
+                    </div>
                 </div>
                 <h4 className="exam-wizard__review-sub">Questions ({questions.length})</h4>
                 <ol className="exam-wizard__review-qlist">
                     {questions.map((q, i) => (
                         <li key={i}>
-                            <span className="exam-wizard__q-badge">{q.type === 'mcq' ? 'MCQ' : 'Desc'}</span>
-                            {q.questionText} <em>({q.marks} mk)</em>
+                            <p className="exam-wizard__review-qline">
+                                <span className="exam-wizard__q-badge">{q.type === 'mcq' ? 'MCQ' : 'Desc'}</span>
+                                {' '}{q.questionText} <em>({q.marks} mk)</em>
+                            </p>
                         </li>
                     ))}
                 </ol>
             </div>
             <div className="exam-wizard__actions">
-                <button type="button" className="btn btn--ghost" onClick={onBack} disabled={isSaving}>← Back</button>
+                <button type="button" className="btn btn--ghost" onClick={onBack} disabled={isSaving}>Back</button>
                 <button type="button" className="btn btn--secondary" onClick={() => onSave(false)} disabled={isSaving || marksMismatch}>
-                    {isSaving ? 'Saving…' : isEditing ? '💾 Update as Draft' : '💾 Save as Draft'}
+                    {isSaving ? 'Saving...' : isEditing ? 'Update as Draft' : 'Save as Draft'}
                 </button>
                 {!isEditing && (
                     <button type="button" className="btn btn--primary" onClick={() => onSave(true)} disabled={isSaving || marksMismatch}>
-                        {isSaving ? 'Publishing…' : '🚀 Publish Now'}
+                        {isSaving ? 'Publishing...' : 'Publish Now'}
                     </button>
                 )}
             </div>
         </div>
     );
 };
-
-// ── Helper: convert ISO date to datetime-local format ──────────────────────────
-function toDatetimeLocal(isoString) {
-    if (!isoString) return '';
-    const dt = new Date(isoString);
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
-}
 
 // ── Main Wizard Component ──────────────────────────────────────────────────────
 const INITIAL_EXAM = {
@@ -340,6 +420,7 @@ const INITIAL_EXAM = {
     startTime: '', endTime: '',
     proctoringRules: {
         faceDetection: true, tabSwitchLimit: 3,
+        enableNoFaceLimit: true, noFaceLimit: 3,
         fullScreenRequired: true, blockCopyPaste: true, disableDevTools: true,
     },
 };
@@ -348,6 +429,8 @@ const STEPS = ['Exam Details', 'Add Questions', 'Review & Publish'];
 
 export default function CreateExam() {
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const basePath = user?.role === 'admin' ? '/admin' : '/proctor';
     const { examId } = useParams();
     const isEditing = Boolean(examId);
 
@@ -382,6 +465,8 @@ export default function CreateExam() {
                     proctoringRules: {
                         faceDetection: exam.proctoringRules?.faceDetection ?? true,
                         tabSwitchLimit: exam.proctoringRules?.tabSwitchLimit ?? 3,
+                        enableNoFaceLimit: exam.proctoringRules?.enableNoFaceLimit ?? true,
+                        noFaceLimit: exam.proctoringRules?.noFaceLimit ?? 3,
                         fullScreenRequired: exam.proctoringRules?.fullScreenRequired ?? true,
                         blockCopyPaste: exam.proctoringRules?.blockCopyPaste ?? true,
                         disableDevTools: exam.proctoringRules?.disableDevTools ?? true,
@@ -404,7 +489,7 @@ export default function CreateExam() {
                 }
             } catch (err) {
                 toast.error(err.response?.data?.message || 'Failed to load exam data.');
-                navigate('/proctor/exams');
+                navigate(`${basePath}/exams`);
             } finally {
                 setIsLoading(false);
             }
@@ -476,7 +561,7 @@ export default function CreateExam() {
                 }
             }
 
-            navigate('/proctor/exams');
+            navigate(`${basePath}/exams`);
         } catch (err) {
             toast.error(err.response?.data?.message || 'Failed to save exam.');
         } finally {
@@ -503,7 +588,11 @@ export default function CreateExam() {
                 <div className="exam-wizard__steps">
                     {STEPS.map((s, i) => (
                         <div key={i} className={`exam-wizard__step ${i === step ? 'active' : ''} ${i < step ? 'done' : ''}`}>
-                            <span className="exam-wizard__step-num">{i < step ? '✓' : i + 1}</span>
+                            <span className="exam-wizard__step-num">
+                                {i < step ? (
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>
+                                ) : i + 1}
+                            </span>
                             <span className="exam-wizard__step-label">{s}</span>
                         </div>
                     ))}

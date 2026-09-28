@@ -1,11 +1,11 @@
-# 🏗️ Online Exam & Proctoring System — Build Plan
+# Online Exam & Proctoring System — Build Plan
 
 > **10 sequential tasks.** Each task builds on the previous one. Follow the order strictly.
-> ✅ = Completed | 🔄 = In Progress | ⬜ = Not Started
+> = Completed | = In Progress | = Not Started
 
 ---
 
-## ✅ Task 1: Backend Foundation & Server Setup
+## Task 1: Backend Foundation & Server Setup
 **Status: DONE**
 
 **Goal:** Express server running, MongoDB connected, all middleware and utilities in place.
@@ -20,11 +20,11 @@
 - `server/middleware/errorHandler.js` — Global error handler (Mongoose, JWT, validation errors)
 - `server/middleware/rateLimiter.js` — Global (100/15min) + Auth (10/15min) rate limiters
 
-**Done when:** `GET /api/v1/health` returns `{ success: true }` ✅
+**Done when:** `GET /api/v1/health` returns `{ success: true }` [DONE]
 
 ---
 
-## ✅ Task 2: Authentication System (Backend + Frontend)
+## Task 2: Authentication System (Backend + Frontend)
 **Status: DONE**
 
 **Goal:** Two-step email OTP registration → Set Password → Login with JWT. Role-based route protection. Google OAuth support.
@@ -62,11 +62,11 @@
 - `client/src/pages/auth/SetPasswordPage.jsx` — Password setup after OTP verification
 - `client/src/pages/auth/GoogleCallbackPage.jsx` — OAuth callback handler
 
-**Done when:** ✅ Full registration → OTP email → verify → set password → login → JWT session. Google OAuth working. Admin seeded on startup.
+**Done when:** Full registration → OTP email → verify → set password → login → JWT session. Google OAuth working. Admin seeded on startup.
 
 ---
 
-## ✅ Task 3: Layout & Dashboard Shells
+## Task 3: Layout & Dashboard Shells
 **Status: DONE**
 
 **Goal:** Role-based dashboards with navigation. Each role sees different UI.
@@ -85,11 +85,11 @@
 - `client/src/pages/shared/Unauthorized.jsx` — 403 page
 - `client/src/index.css` — Full design system (CSS variables, dark theme, animations)
 
-**Done when:** ✅ After login, each role sees their dashboard with working sidebar navigation, polished dark UI, and all shared pages working.
+**Done when:** After login, each role sees their dashboard with working sidebar navigation, polished dark UI, and all shared pages working.
 
 ---
 
-## ✅ Task 4: Exam Management (Proctor Creates Exams)
+## Task 4: Exam Management (Proctor Creates Exams)
 **Status: COMPLETED**
 
 **Goal:** Proctors create and manage their own exams with questions (MCQ + descriptive), save as draft, and publish. Admin has a read-only oversight view of all exams across the system.
@@ -123,8 +123,8 @@
 
 ---
 
-## ⬜ Task 5: Exam Taking Flow (Student — NPTEL-Style Interface)
-**Status: NOT STARTED**
+## Task 5: Exam Taking Flow (Student — NPTEL-Style Interface)
+**Status: DONE**
 
 **Goal:** Students browse available exams and take them in a fully-featured, NPTEL/competitive-exam style interface: fixed header with live timer, one-question-at-a-time display, question navigation grid with visual states, anti-cheat monitoring indicators, and a confirmation-based submit flow.
 
@@ -190,7 +190,7 @@
   - Duration label
   - Live countdown timer (color-coded: green → yellow warning → red critical)
   - Fullscreen indicator icon + re-enter fullscreen button
-  - Monitoring status badge (🟢 Monitored)
+  - Monitoring status badge ( Monitored)
   - `Submit Exam` primary button
 
 - `client/src/components/exam/QuestionPanel.jsx` — question display card:
@@ -218,7 +218,7 @@
   - `Save & Next →`
   - `→ Next` (navigate without saving)
 
-- `client/src/components/exam/InstructionsPanel.jsx` — collapsible panel shown before exam starts / accessible via ℹ️ button:
+- `client/src/components/exam/InstructionsPanel.jsx` — collapsible panel shown before exam starts / accessible via ℹ button:
   - Total questions, total marks, duration
   - Negative marking info
   - Allowed question types
@@ -289,152 +289,129 @@ Each question number in the navigation panel must use a clearly distinct visual 
 
 ---
 
-## ⬜ Task 6: AI Proctoring (Face Detection + Behaviour Monitoring)
-**Status: NOT STARTED**
+---
 
-**Goal:** During exams, webcam monitors student. Violations (no face, multiple faces, tab switch, fullscreen exit) are detected, logged, and trigger warnings/auto-submit.
+## Task 6: AI Proctoring (Face Detection + Behaviour Monitoring)
+**Status: COMPLETED**
 
-**Backend files:**
-- `server/models/Violation.js` — NEW: studentId, examId, submissionId, type (`no_face`/`multiple_faces`/`tab_switch`/`fullscreen_exit`/`copy_paste`), severity, screenshotUrl (base64 or URL), description, reviewed, createdAt
-- `server/controllers/violationController.js` — NEW: createViolation, getViolationsByExam, getViolationsByStudent, reviewViolation (mark as reviewed)
-- `server/routes/violationRoutes.js` — NEW: violation CRUD routes
-- Socket.io integration in `server/server.js` — Real-time violation broadcasting to proctors
+**Goal:** During exams, webcam monitors student. Violations (no face, multiple faces, tab switch, fullscreen exit, copy/paste, devtools) are detected, logged to MongoDB, broadcast via Socket.io, and trigger warnings or auto-submit.
 
-**Frontend files:**
-- `client/src/services/violationService.js` — createViolation, getViolations
-- `client/src/context/SocketContext.jsx` — Socket.io connection (join exam room, listen for events)
-- `client/src/hooks/useSocket.js` — Consume SocketContext
-- `client/src/hooks/useFaceDetection.js` — `face-api.js` integration: detect face count, match against registered photo
-- `client/src/hooks/useTabSwitch.js` — Page Visibility API + fullscreen exit + copy-paste detection
-- `client/src/components/proctor/WebcamMonitor.jsx` — Webcam stream with face bounding box overlay
-- `client/src/components/proctor/FaceDetector.jsx` — Detection loop logic
-- `client/src/components/proctor/TabSwitchDetector.jsx` — Behaviour monitoring
-- `client/src/components/proctor/ViolationAlert.jsx` — Warning overlay shown to student on violation
-- Integrate into `TakeExam.jsx` — Mount all detectors, handle auto-submit on max violations
+**Files completed:**
+- `server/models/Violation.js` — Schema: studentId, examId, submissionId, type, severity, description, reviewed, createdAt
+- `server/controllers/violationController.js` — getViolationsByExam, getViolationsBySubmission, getAllViolations, reviewViolation
+- `server/routes/violationRoutes.js` — Mounted at `/api/v1/violations`
+- `server/server.js` — Socket.io server with exam rooms (`exam_${examId}`), student status updates, heartbeat, violation alerts, warnings, and force-submit
+- `server/controllers/submissionController.js` — `logViolation` handles violation counts, persists records to `Violation` collection, and enforces auto-submit thresholds (`tabSwitchLimit`, `noFaceCount`)
+- `client/public/models/` — `face-api.js` neural net models downloaded (tiny_face_detector, face_landmark_68, face_recognition)
+- `client/src/hooks/useFaceDetection.js` — Real-time face detection hook using `@vladmandic/face-api`
+- `client/src/components/proctor/WebcamMonitor.jsx` — Camera feed overlay with active face boundary indicators and violation dispatcher
+- `client/src/components/proctor/FaceRegistration.jsx` — Reference face capture component
+- `client/src/pages/student/TakeExam.jsx` — Integrated `WebcamMonitor`, `useAntiCheat`, Socket broadcasting, violation banners, and threshold-based auto-submit
 
-**Dependencies:** `face-api.js`, `socket.io-client` (client), `socket.io` (server)
-
-**Done when:** During exam: webcam is active, violations are detected and saved to DB with screenshots, student sees warnings, auto-submit triggers at violation limit (configurable per exam).
+**Done when:** Webcam actively monitors student during exam, face counts & tab/fullscreen exits are detected and logged to DB, warnings appear in real time, and auto-submit triggers if limits are exceeded.
 
 ---
 
-## ⬜ Task 7: Proctor Live Monitoring Dashboard
-**Status: NOT STARTED**
+## Task 7: Proctor Live Monitoring Dashboard
+**Status: COMPLETED**
 
-**Goal:** Proctors see all active students in real-time. Violations appear instantly via Socket.io.
+**Goal:** Proctors observe active students in real time with webcam status, live alerts, and control actions (warnings & force-submit). Comprehensive violation logs with filter and review capabilities.
 
-**Frontend files:**
-- `client/src/pages/proctor/ProctorDashboard.jsx` — Update: list of assigned/active exams to monitor
-- `client/src/pages/proctor/MonitorExam.jsx` — Live monitoring: student grid with webcam thumbnails, status indicators (active/submitted/flagged), real-time violation feed
-- `client/src/pages/proctor/ViolationLogs.jsx` — Full violation log for an exam: filters by type/severity, review action, screenshot viewer
+**Files completed:**
+- `client/src/pages/proctor/MonitorExam.jsx` — Real-time student grid, live connection heartbeat indicators, instant violation pop-ins via Socket.io, proctor warning dispatch modal, and force-submit action
+- `client/src/pages/proctor/ViolationLogs.jsx` — Filterable violation audit table (by exam, severity, violation type, review status), pagination, and proctor review/acknowledgement actions
+- `client/src/pages/proctor/ExamSubmissions.jsx` — Proctor view of all submissions per exam
+- `server/controllers/violationController.js` — `reviewViolation` to acknowledge violations
+- `server/server.js` — Socket handlers for `proctor_send_warning`, `proctor_force_submit`, and `new_violation`
 
-**Backend updates:**
-- Add Socket.io rooms per exam: students join on exam start, proctors join on monitor page open
-- `violationController.js` — `reviewViolation`: mark violation as reviewed, add proctor notes
-- Analytics endpoint for per-exam student status summary
-
-**Done when:** Proctor sees a live dashboard with all students taking an exam. New violations pop in real-time. Proctor can click a violation to view the screenshot and mark it as reviewed.
+**Done when:** Proctors have a live dashboard with active student status cards, real-time alerts, warning dispatch, force-submit capability, and a full violation log viewer.
 
 ---
 
-## ⬜ Task 8: Auto-Grading & AI Evaluation
-**Status: NOT STARTED**
+## Task 8: Auto-Grading & OpenAI Evaluation
+**Status: COMPLETED**
 
-**Goal:** MCQs graded instantly on submit. Descriptive answers evaluated by AI (OpenAI) with scores + written feedback.
+**Goal:** MCQs and True/False graded instantly on submit. Descriptive answers evaluated exclusively by OpenAI API (`OPENAI_API_KEY`) with objective scores and written feedback. Manual grade override by proctors/admins with dynamic recalculation, result publishing, and violation snapshots stored exclusively in Cloudinary.
 
-**Backend files:**
-- Update `server/controllers/submissionController.js`:
-  - `submitExam()` triggers grading pipeline immediately
-  - MCQ grading: compare `selectedOption` to `correctAnswer` → award marks
-  - Descriptive grading: call OpenAI GPT with question, referenceAnswer, studentAnswer → get score (0–marks) + feedback string
-  - Calculate: totalScore, percentage, gradeLetter (A/B/C/D/F), pass/fail
-- Add `server/utils/gradingEngine.js` — grading logic, isolated for testability
-- Add `OPENAI_API_KEY` to `.env`
-
-**Frontend files:**
-- `client/src/services/submissionService.js` — Add getSubmissionResult, getExamResults
-- `client/src/pages/student/MyResults.jsx` — Student's exam history: score cards, pass/fail badges, date
-- `client/src/pages/student/ExamReview.jsx` — Per-question review: what they answered, correct answer, AI feedback, marks obtained
-- `client/src/pages/admin/ExamResults.jsx` — All submissions for an exam: table with score, grade, violations; admin can override AI score per question
-
-**Done when:** After submission: MCQs show immediate correct/wrong. Descriptive answers have AI scores + feedback (within seconds). Students can review their exam. Admin can override scores.
+**What is completed:**
+- **Cloudinary-Exclusive Snapshots:** `server/utils/cloudinary.js` uploads violation incident frames directly to Cloudinary (`exam_proctoring/violations`) without any local disk storage fallback.
+- **OpenAI Descriptive Grading Engine:** `server/utils/gradingEngine.js` uses OpenAI API exclusively (`process.env.OPENAI_API_KEY`, model `gpt-4o-mini`) with JSON schema output (`score`, `feedback`), structured prompts comparing student answers against reference answers, and strict score clamping (0 to max marks). No rubric/keyword evaluator fallback.
+- **Submission Schema:** `server/models/Submission.js` enhanced with `aiScore`, `aiFeedback`, and `evaluatedAt` fields per answer.
+- **Submission Controller Pipeline:**
+  - `finaliseSubmission`: Evaluates all descriptive answers with OpenAI upon exam submission, adds descriptive scores into total score, percentage, and grade letter (`A+` to `F`).
+  - `reEvaluateSubmission`: `POST /api/v1/submissions/:submissionId/re-evaluate` allows proctors and admins to re-run OpenAI grading on any submitted exam.
+  - `overrideScore`: Allows proctor to override individual question marks and feedback, preserving AI scores for untouched descriptive questions while dynamically recalculating total score, percentage, and letter grade.
+  - `publishResults`: `PUT /api/v1/submissions/exam/:examId/publish-results` unlocks scores for students.
+- **Proctor Review UI:** `client/src/pages/proctor/ExamSubmissions.jsx` displays an OpenAI Evaluation card per descriptive question (`aiScore` and `aiFeedback`), provides a `Re-evaluate AI` action button, and displays active overrides.
+- **Student Exam Review:** `client/src/pages/student/ExamReview.jsx` displays AI Evaluator Feedback blocks, AI Score badges, and proctor override remarks.
+- **Admin Exam Results:** `client/src/pages/admin/ExamResults.jsx` displays system-wide results with override support.
 
 ---
 
-## ⬜ Task 9: Analytics Dashboard & PDF Reports
+## Task 9: Analytics Dashboard & PDF Reports
 **Status: NOT STARTED**
 
-**Goal:** Rich analytics for admin and students. Downloadable PDF reports.
+**Goal:** Dynamic analytics dashboards for Admin, Proctor, and Student (replacing mock placeholder data). Downloadable PDF result cards and violation audit reports.
 
-**Backend files:**
-- `server/controllers/analyticsController.js` — NEW:
-  - `getAdminStats` — total students, exams, active submissions, avg pass rate, violation counts
-  - `getExamAnalytics` — per-exam: score distribution histogram, pass/fail ratio, avg time, violation breakdown
-  - `getStudentStats` — per-student: exams taken, avg score, improvement trend
-- `server/routes/analyticsRoutes.js` — NEW: `/analytics` routes (admin only)
-- `server/utils/pdfGenerator.js` — NEW: PDF generation using `pdfkit` or `puppeteer`:
-  - Result report: student info + per-question breakdown + AI feedback
-  - Violation report: exam info + all violations with screenshots + proctor notes
-
-**Frontend files:**
-- `client/src/services/analyticsService.js` — Analytics and PDF download API calls
-- `client/src/components/dashboard/StatsCard.jsx` — Metric tile (number + label + trend icon)
-- `client/src/components/dashboard/Chart.jsx` — Chart.js wrappers (bar, pie, line)
-- `client/src/components/dashboard/RecentActivity.jsx` — Recent submissions/violations feed
-- Update `client/src/pages/admin/AdminDashboard.jsx` — Full analytics: stat grid, score charts, violation trends, recent activity
-- Update `client/src/pages/student/StudentDashboard.jsx` — Student metrics: exams taken, avg score, upcoming exams, progress graph
-
-**Done when:** Admin sees full system analytics with charts. Student sees their progress. PDF download works for results and violation reports.
+**Remaining to implement:**
+- `server/controllers/analyticsController.js` & `server/routes/analyticsRoutes.js`:
+  - `GET /api/v1/analytics/admin` — Total students, proctors, exams, completed submissions, pass rates, violation overview
+  - `GET /api/v1/analytics/proctor` — Assigned exams count, active examinees, pending violation reviews
+  - `GET /api/v1/analytics/student` — Completed exams count, average score, upcoming deadlines, score trajectory
+  - `GET /api/v1/analytics/exam/:examId` — Score distribution, pass/fail ratio, average time spent, violation frequencies
+- Frontend Dashboard Data Integration:
+  - Update `AdminDashboard.jsx` to fetch and display dynamic stats & live activity
+  - Update `ProctorDashboard.jsx` to fetch real active exams and violation alerts
+  - Update `StudentDashboard.jsx` to fetch user's real exam metrics and upcoming exams
+- Dashboard Atoms:
+  - `client/src/components/dashboard/StatsCard.jsx` — Metric card with trend indicators
+  - `client/src/components/dashboard/RecentActivity.jsx` — Real-time event feed
+  - Chart visualizations (Chart.js / SVG charts) for score distribution and violation stats
+- PDF Report Generator:
+  - Student Result Card (PDF): student details, exam name, score breakdown, AI feedback, grade
+  - Exam Violation Audit Report (PDF): exam metadata, examinee logs, timestamped violations, proctor review status
+  - Export buttons in `MyResults.jsx`, `ExamReview.jsx`, and `ViolationLogs.jsx`
 
 ---
 
-## ⬜ Task 10: Email Notifications, Polish & Deployment
+## Task 10: Email Notifications, Polish & Deployment
 **Status: NOT STARTED**
 
-**Goal:** Email notifications on key events. Full UI polish. Security hardening. Production deployment.
+**Goal:** Automated event-driven emails, global error resilience, security hardening, and production readiness.
 
-**Email triggers to add:**
-- Registration complete (welcome email)
-- Exam published → notify enrolled students
-- Submission graded → result available notification
-- Proctor approved/rejected by admin
-
-**Polish checklist:**
-- Responsive layout audit: all pages on mobile/tablet
-- Loading states on every async action
-- Empty states (no exams, no submissions, etc.)
-- Error boundaries and fallback UI
-- Form validation feedback improvements
-
-**Security hardening:**
-- Move admin password print out of logs (currently prints to console on startup)
-- Add OTP brute-force protection (attempt counter on `PendingRegistration`)
-- Rate limit per-user not just per-IP (JWT-aware limiting)
-- Input sanitization (`express-mongo-sanitize`, `xss-clean`)
-- HTTPS enforcement + `Strict-Transport-Security` header
-
-**Deployment:**
-- Backend → Render / Railway (set all `.env` vars as platform secrets)
-- Frontend → Vercel / Netlify (set `VITE_API_URL`)
-- MongoDB → already on Atlas ✅
-
-**Done when:** Emails send on key events. App is fully responsive and polished. All security hardening applied. Live URL accessible online.
+**Remaining to implement:**
+- Event-Driven Email Notifications (`server/utils/emailService.js`):
+  - Welcome email upon successful registration & password set
+  - Exam published notification to enrolled students
+  - Exam results released notification with score & review link
+  - Proctor approval / rejection status email from admin
+- UI Polish & Stability:
+  - Global React Error Boundary (`client/src/components/common/ErrorBoundary.jsx`)
+  - Full mobile/tablet layout responsiveness audit
+  - Skeleton loaders and consistent empty states across all tables
+- Security Hardening:
+  - OTP brute-force protection (max 5 failed attempts before invalidate in `PendingRegistration`)
+  - Authenticated user rate limiting
+  - Production security headers audit
+- Deployment Verification:
+  - Client production build verification (`npm run build`)
+  - Server production configuration validation
 
 ---
 
-## 📊 Task Dependency Graph
+## Task Dependency Graph
 
 ```mermaid
 graph LR
-    T1["✅ Task 1: Server Setup"] --> T2["✅ Task 2: Auth + OTP"]
-    T2 --> T3["✅ Task 3: Layout & Dashboards"]
-    T3 --> T4["⬜ Task 4: Exam Management"]
-    T4 --> T5["⬜ Task 5: Exam Taking"]
-    T5 --> T6["⬜ Task 6: AI Proctoring"]
-    T5 --> T8["⬜ Task 8: Auto-Grading & AI Eval"]
-    T6 --> T7["⬜ Task 7: Proctor Live Monitor"]
-    T8 --> T9["⬜ Task 9: Analytics & PDF Reports"]
-    T7 --> T10["⬜ Task 10: Polish & Deploy"]
+    T1["Task 1: Server Setup"] --> T2["Task 2: Auth + OTP"]
+    T2 --> T3["Task 3: Layout & Dashboards"]
+    T3 --> T4["Task 4: Exam Management"]
+    T4 --> T5["Task 5: Exam Taking"]
+    T5 --> T6["Task 6: AI Proctoring"]
+    T5 --> T8["Task 8: Auto-Grading & AI Eval"]
+    T6 --> T7["Task 7: Proctor Live Monitor"]
+    T8 --> T9["Task 9: Analytics & PDF Reports"]
+    T7 --> T10["Task 10: Polish & Deploy"]
     T9 --> T10
 ```
 
@@ -445,7 +422,7 @@ graph LR
 
 ---
 
-## 📦 Tech Stack Reference
+## Tech Stack Reference
 
 | Layer | Technology |
 |---|---|

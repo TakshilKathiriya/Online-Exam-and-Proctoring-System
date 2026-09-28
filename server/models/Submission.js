@@ -16,6 +16,10 @@ const answerSchema = new mongoose.Schema({
     // Flexible response field: string (mcq/descriptive), number (numerical), array (msq)
     response: { type: mongoose.Schema.Types.Mixed, default: null },
     savedAt: { type: Date, default: Date.now },
+    // AI Evaluation fields for descriptive answers
+    aiScore: { type: Number, default: null },
+    aiFeedback: { type: String, default: '' },
+    evaluatedAt: { type: Date, default: null },
 }, { _id: false });
 
 // Per-question proctor score override sub-document
@@ -101,9 +105,15 @@ const submissionSchema = new mongoose.Schema(
             enum: Object.values(SUBMISSION_STATUS),
             default: SUBMISSION_STATUS.IN_PROGRESS,
         },
+        evaluationStatus: {
+            type: String,
+            enum: ['pending', 'evaluated'],
+            default: 'pending',
+        },
 
         // Timestamps
         startedAt: { type: Date, default: Date.now },
+        examDeadline: { type: Date, default: null }, // UTC timestamp when this student's time expires
         submittedAt: { type: Date },
         timeSpent: { type: Number, default: 0 }, // seconds
 
@@ -111,6 +121,8 @@ const submissionSchema = new mongoose.Schema(
         tabSwitchCount: { type: Number, default: 0 },
         fullscreenExitCount: { type: Number, default: 0 },
         copyPasteCount: { type: Number, default: 0 },
+        noFaceCount: { type: Number, default: 0 },
+        multipleFaceCount: { type: Number, default: 0 },
     },
     { timestamps: true }
 );

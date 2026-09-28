@@ -3,9 +3,10 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 /**
  * useExamTimer — countdown timer for exam taking
  *
- * @param {number} durationMinutes — total exam duration in minutes
- * @param {string} sessionKey      — unique key for sessionStorage persistence (use submissionId)
+ * @param {number} initialSeconds  — authoritative seconds from the server (replaces durationMinutes)
+ * @param {string} sessionKey      — unique key for sessionStorage persistence (fallback only)
  * @param {Function} onExpire      — called when timer hits 0
+ * @param {boolean} enabled        — only tick when true (after verification)
  *
  * @returns {{ timeRemaining, isWarning, isCritical, formatted }}
  *   timeRemaining — seconds left
@@ -13,12 +14,15 @@ import { useState, useEffect, useRef, useCallback } from 'react';
  *   isCritical    — true when ≤ 1 minute left
  *   formatted     — "HH:MM:SS" string
  */
-export function useExamTimer(durationMinutes, sessionKey, onExpire) {
-    const totalSeconds = durationMinutes * 60;
+export function useExamTimer(initialSeconds, sessionKey, onExpire, enabled = true) {
     const storageKey = `exam_timer_${sessionKey}`;
 
-    // Initialise from sessionStorage if resuming, otherwise full duration
+    // Use server-provided initialSeconds as the source of truth.
+    // sessionStorage is only a fallback for when the server value is unavailable
+    // (e.g. very old submissions without examDeadline). The server value always wins.
     const getInitial = () => {
+        if (initialSeconds != null && initialSeconds > 0) return initialSeconds;
+        // Fallback: try sessionStorage (legacy path — no examDeadline on server)
         try {
             const saved = sessionStorage.getItem(storageKey);
             if (saved) {
@@ -26,12 +30,22 @@ export function useExamTimer(durationMinutes, sessionKey, onExpire) {
                 if (!isNaN(parsed) && parsed > 0) return parsed;
             }
         } catch (_) { /* ignore */ }
-        return totalSeconds;
+        return 0;
     };
 
     const [timeRemaining, setTimeRemaining] = useState(getInitial);
     const onExpireRef = useRef(onExpire);
     onExpireRef.current = onExpire;
+
+    // When initialSeconds changes (server data arrives), sync the timer
+    useEffect(() => {
+        if (initialSeconds != null && initialSeconds > 0) {
+            setTimeRemaining(initialSeconds);
+            // Clear stale sessionStorage so it doesn't override next load
+            try { sessionStorage.removeItem(storageKey); } catch (_) {}
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [initialSeconds]);
 
     // Format seconds → "HH:MM:SS"
     const formatted = useCallback((secs) => {
@@ -42,6 +56,8 @@ export function useExamTimer(durationMinutes, sessionKey, onExpire) {
     }, []);
 
     useEffect(() => {
+        if (!enabled) return;
+
         if (timeRemaining <= 0) {
             sessionStorage.removeItem(storageKey);
             onExpireRef.current?.();
@@ -57,16 +73,17 @@ export function useExamTimer(durationMinutes, sessionKey, onExpire) {
                     onExpireRef.current?.();
                     return 0;
                 }
-                // Persist every 5 seconds to reduce storage writes
-                if (next % 5 === 0) {
-                    try { sessionStorage.setItem(storageKey, String(next)); } catch (_) { /* ignore */ }
+                // Persist every 10 seconds as a fallback only (server deadline is authoritative)
+                if (next % 10 === 0) {
+                    try { sessionStorage.setItem(storageKey, String(next)); } catch (_) {}
                 }
                 return next;
             });
         }, 1000);
 
         return () => clearInterval(interval);
-    }, []); // run once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [enabled]);
 
     return {
         timeRemaining,
