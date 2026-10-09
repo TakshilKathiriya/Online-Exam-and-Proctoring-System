@@ -117,24 +117,60 @@ export default function QuestionPanel({ question, index, total, answer, onAnswer
 
             {/* Answer area */}
             <div className="qp-answers">
-                {question.type === 'mcq' && (
-                    <div className="qp-options">
-                        {getDisplayOptions(question.options).map((opt, i) => (
-                            <label key={i} className={`qp-option${answer === opt ? ' qp-option--selected' : ''}${disabled ? ' qp-option--disabled' : ''}`}>
-                                <input
-                                    type="radio"
-                                    name={`q_${question._id}`}
-                                    value={opt}
-                                    checked={answer === opt}
-                                    onChange={() => handleMCQ(opt)}
-                                    disabled={disabled}
-                                />
-                                <span className="qp-option-key">{String.fromCharCode(65 + i)}</span>
-                                <p className="qp-option-text" style={{ margin: 0 }}>{opt}</p>
-                            </label>
-                        ))}
-                    </div>
-                )}
+                {question.type === 'mcq' && (() => {
+                    // Multi-correct MCQ: correctAnswers is a non-empty array stored by the proctor
+                    const isMultiCorrect = Array.isArray(question.correctAnswers) && question.correctAnswers.length > 0;
+                    if (isMultiCorrect) {
+                        return (
+                            <div className="qp-options">
+                                <p className="qp-hint">Select all correct answers</p>
+                                {getDisplayOptions(question.options).map((opt, i) => {
+                                    const selected = Array.isArray(answer) && answer.includes(opt);
+                                    return (
+                                        <label key={i} className={`qp-option${selected ? ' qp-option--selected' : ''}${disabled ? ' qp-option--disabled' : ''}`}>
+                                            <input
+                                                type="checkbox"
+                                                value={opt}
+                                                checked={selected}
+                                                onChange={() => {
+                                                    if (disabled) return;
+                                                    const current = Array.isArray(answer) ? answer : [];
+                                                    if (current.includes(opt)) {
+                                                        onAnswer(current.filter(o => o !== opt));
+                                                    } else {
+                                                        onAnswer([...current, opt]);
+                                                    }
+                                                }}
+                                                disabled={disabled}
+                                            />
+                                            <span className="qp-option-key">{String.fromCharCode(65 + i)}</span>
+                                            <p className="qp-option-text" style={{ margin: 0 }}>{opt}</p>
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                        );
+                    }
+                    // Single-correct MCQ: radio buttons
+                    return (
+                        <div className="qp-options">
+                            {getDisplayOptions(question.options).map((opt, i) => (
+                                <label key={i} className={`qp-option${answer === opt ? ' qp-option--selected' : ''}${disabled ? ' qp-option--disabled' : ''}`}>
+                                    <input
+                                        type="radio"
+                                        name={`q_${question._id}`}
+                                        value={opt}
+                                        checked={answer === opt}
+                                        onChange={() => handleMCQ(opt)}
+                                        disabled={disabled}
+                                    />
+                                    <span className="qp-option-key">{String.fromCharCode(65 + i)}</span>
+                                    <p className="qp-option-text" style={{ margin: 0 }}>{opt}</p>
+                                </label>
+                            ))}
+                        </div>
+                    );
+                })()}
 
                 {question.type === 'msq' && (
                     <div className="qp-options">

@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import submissionService from '../../services/submissionService';
 import examService from '../../services/examService';
+import { downloadStudentResultPDF } from '../../services/pdfService';
 import './ExamReview.css';
 
 const gradeColor = (g) => {
@@ -20,20 +21,23 @@ const formatDate = (d) =>
 const formatTime = (s) => s ? `${Math.floor(s / 60)}m ${s % 60}s` : '—';
 
 // ── Answer display helpers ─────────────────────────────────────────────────────
-function MCQAnswer({ options, studentAnswer, correctAnswer }) {
+function MCQAnswer({ options, studentAnswer, correctAnswer, correctAnswers }) {
+    // Normalize: multi-correct uses correctAnswers array; single-correct uses correctAnswer string
+    const multiCorrect = Array.isArray(correctAnswers) && correctAnswers.length > 0;
+    const studentArr = Array.isArray(studentAnswer) ? studentAnswer : (studentAnswer ? [studentAnswer] : []);
     return (
         <div className="er-options">
             {options.map((opt, i) => {
-                const isStudent = opt === studentAnswer;
-                const isCorrect = opt === correctAnswer;
+                const isCorrectOpt = multiCorrect ? correctAnswers.includes(opt) : opt === correctAnswer;
+                const isStudentOpt = studentArr.includes(opt);
                 return (
-                    <div key={i} className={`er-option${isCorrect ? ' er-option--correct' : ''}${isStudent && !isCorrect ? ' er-option--wrong' : ''}${isStudent && isCorrect ? ' er-option--right' : ''}`}>
+                    <div key={i} className={`er-option${isCorrectOpt ? ' er-option--correct' : ''}${isStudentOpt && !isCorrectOpt ? ' er-option--wrong' : ''}${isStudentOpt && isCorrectOpt ? ' er-option--right' : ''}`}>
                         <span className="er-option__key">{String.fromCharCode(65 + i)}</span>
                         <span className="er-option__text">{opt}</span>
                         <span className="er-option__tags">
-                            {isCorrect && <span className="er-tag er-tag--correct">Correct Answer</span>}
-                            {isStudent && !isCorrect && <span className="er-tag er-tag--wrong">Your Answer</span>}
-                            {isStudent && isCorrect && <span className="er-tag er-tag--right">Your Answer</span>}
+                            {isCorrectOpt && <span className="er-tag er-tag--correct">Correct Answer</span>}
+                            {isStudentOpt && !isCorrectOpt && <span className="er-tag er-tag--wrong">Your Answer</span>}
+                            {isStudentOpt && isCorrectOpt && <span className="er-tag er-tag--right">Your Answer</span>}
                         </span>
                     </div>
                 );
@@ -169,7 +173,18 @@ export default function ExamReview() {
     const autoScore = (q) => {
         const ansObj = getStudentAnswerObj(q._id);
         const ans = ansObj?.response;
-        if (q.type === 'mcq' && ans === q.correctAnswer) return q.marks;
+        if (q.type === 'mcq') {
+            const isMulti = Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0;
+            if (isMulti) {
+                const studentArr = Array.isArray(ans) ? ans : [];
+                const correct = q.correctAnswers;
+                const perfect = studentArr.length === correct.length &&
+                    correct.every(c => studentArr.includes(c)) &&
+                    studentArr.every(s => correct.includes(s));
+                return perfect ? q.marks : 0;
+            }
+            return ans === q.correctAnswer ? q.marks : 0;
+        }
         if (q.type === 'truefalse' && ans === q.correctAnswer) return q.marks;
         if (q.type === 'descriptive' && ansObj?.aiScore !== undefined && ansObj?.aiScore !== null) {
             return ansObj.aiScore;
@@ -196,6 +211,30 @@ export default function ExamReview() {
                         <p className="er-header__sub">{exam?.subject} · Submitted {formatDate(submission.submittedAt)}</p>
                     </div>
                 </div>
+                <button
+                    className="er-pdf-btn"
+                    style={{
+                        padding: '0.5rem 1rem',
+                        fontSize: '0.875rem',
+                        fontWeight: 600,
+                        color: 'var(--primary-light)',
+                        background: 'rgba(99,102,241,0.1)',
+                        border: '1px solid rgba(99,102,241,0.2)',
+                        borderRadius: '0.5rem',
+                        cursor: 'pointer',
+                        transition: 'all 0.2s',
+                    }}
+                    onClick={() => {
+                        try {
+                            downloadStudentResultPDF(submission, questions, exam);
+                            toast.success('PDF report generated successfully');
+                        } catch (err) {
+                            toast.error('Failed to generate PDF');
+                        }
+                    }}
+                >
+                    Download PDF Report
+                </button>
             </div>
 
             {/* ── Score Summary Banner ── */}
@@ -242,8 +281,18 @@ export default function ExamReview() {
                     const studentAns    = studentAnsObj?.response ?? null;
                     const override      = getOverride(q._id);
                     const qScore        = effectiveQScore(q);
-                    const isCorrectMCQ  = q.type === 'mcq' && studentAns === q.correctAnswer;
-                    const isWrongMCQ    = q.type === 'mcq' && studentAns !== q.correctAnswer;
+                    const isCorrectMCQ = q.type === 'mcq' && (() => {
+                        const isMulti = Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0;
+                        if (isMulti) {
+                            const studentArr = Array.isArray(studentAns) ? studentAns : [];
+                            const correct = q.correctAnswers;
+                            return studentArr.length === correct.length &&
+                                correct.every(c => studentArr.includes(c)) &&
+                                studentArr.every(s => correct.includes(s));
+                        }
+                        return studentAns === q.correctAnswer;
+                    })();
+                    const isWrongMCQ = q.type === 'mcq' && !isCorrectMCQ;
 
                     return (
                         <div
@@ -285,6 +334,7 @@ export default function ExamReview() {
                                     options={q.options}
                                     studentAnswer={studentAns}
                                     correctAnswer={q.correctAnswer}
+                                    correctAnswers={q.correctAnswers}
                                 />
                             )}
                             {q.type === 'truefalse' && (

@@ -53,6 +53,10 @@ const examSchema = new mongoose.Schema(
             enum: Object.values(EXAM_STATUS),
             default: EXAM_STATUS.DRAFT,
         },
+        assignedEmails: {
+            type: [String],
+            default: [],
+        },
         proctoringRules: {
             faceDetection: { type: Boolean, default: true },
             tabSwitchLimit: { type: Number, default: 3 },

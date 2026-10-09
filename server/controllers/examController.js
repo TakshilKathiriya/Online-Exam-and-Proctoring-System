@@ -29,6 +29,17 @@ const getExams = asyncHandler(async (req, res) => {
     if (req.user.role === ROLES.STUDENT) {
         filter.status = { $in: [EXAM_STATUS.PUBLISHED, EXAM_STATUS.ACTIVE] };
         filter.endTime = { $gt: new Date() }; // hide exams past their end time
+        
+        // Ensure student is assigned to this exam (or the exam is open to all if empty)
+        filter.$and = [
+            {
+                $or: [
+                    { assignedEmails: { $exists: false } },
+                    { assignedEmails: { $size: 0 } },
+                    { assignedEmails: req.user.email }
+                ]
+            }
+        ];
     }
 
     // Optional status filter from query (for proctor/admin)
@@ -38,11 +49,16 @@ const getExams = asyncHandler(async (req, res) => {
 
     // Search by title or subject
     if (req.query.search) {
-        filter.$or = [
+        const searchOr = [
             { title: { $regex: req.query.search, $options: 'i' } },
             { subject: { $regex: req.query.search, $options: 'i' } },
             { code: { $regex: req.query.search, $options: 'i' } },
         ];
+        if (filter.$and) {
+            filter.$and.push({ $or: searchOr });
+        } else {
+            filter.$or = searchOr;
+        }
     }
 
     const total = await Exam.countDocuments(filter);
