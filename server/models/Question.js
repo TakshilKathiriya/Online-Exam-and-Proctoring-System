@@ -20,31 +20,28 @@ const questionSchema = new mongoose.Schema(
             trim: true,
             maxlength: [2000, 'Question text cannot exceed 2000 characters'],
         },
-        // MCQ only — exactly 4 options
+        // MCQ / MSQ only — between 2 and 10 options
         options: {
             type: [String],
             validate: {
                 validator: function (opts) {
-                    if (this.type === QUESTION_TYPES.MCQ) {
-                        return Array.isArray(opts) && opts.length === 4;
+                    if (this.type === QUESTION_TYPES.MCQ || this.type === QUESTION_TYPES.MSQ) {
+                        return Array.isArray(opts) && opts.length >= 2 && opts.length <= 10;
                     }
                     return true;
                 },
-                message: 'MCQ questions must have exactly 4 options',
+                message: 'MCQ/MSQ questions must have between 2 and 10 options',
             },
         },
-        // MCQ only — must be one of the options
+        // MCQ only (single-correct) — the one correct option text
         correctAnswer: {
             type: String,
-            validate: {
-                validator: function (val) {
-                    if (this.type === QUESTION_TYPES.MCQ) {
-                        return typeof val === 'string' && val.trim().length > 0;
-                    }
-                    return true;
-                },
-                message: 'MCQ questions must have a correct answer',
-            },
+            default: '',
+        },
+        // MSQ / multi-correct MCQ — array of correct option texts
+        correctAnswers: {
+            type: [String],
+            default: [],
         },
         // Descriptive only — model answer used by AI grader
         referenceAnswer: {

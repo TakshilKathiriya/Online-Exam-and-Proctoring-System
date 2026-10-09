@@ -121,6 +121,38 @@ const StepExamDetails = ({ data, onChange, onNext }) => {
                 </div>
             </div>
 
+            <div className="auth-form__field" style={{ marginTop: '1.5rem' }}>
+                <p className="auth-form__label">Restricted Access (Assigned Emails)</p>
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
+                    Leave empty to make the exam open to all. Or provide a comma-separated list of student emails. Only these students will see and take the exam.
+                </p>
+                <textarea className="auth-form__input exam-wizard__textarea" rows={3}
+                    value={data.assignedEmailsText}
+                    onChange={e => onChange('assignedEmailsText', e.target.value)}
+                    placeholder="student1@example.com, student2@example.com" />
+                <div style={{ marginTop: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <label style={{ fontSize: '0.8rem', color: 'var(--primary-light)', cursor: 'pointer', fontWeight: 600 }}>
+                        Upload CSV / Text File
+                        <input type="file" accept=".csv, .txt" style={{ display: 'none' }}
+                            onChange={(e) => {
+                                const file = e.target.files[0];
+                                if (!file) return;
+                                const reader = new FileReader();
+                                reader.onload = (evt) => {
+                                    const text = evt.target.result;
+                                    const emails = text.split(/[\r\n,]+/).map(el => el.trim()).filter(Boolean);
+                                    const current = data.assignedEmailsText ? data.assignedEmailsText.split(',').map(el => el.trim()).filter(Boolean) : [];
+                                    const unique = Array.from(new Set([...current, ...emails]));
+                                    onChange('assignedEmailsText', unique.join(', '));
+                                    e.target.value = null;
+                                };
+                                reader.readAsText(file);
+                            }}
+                        />
+                    </label>
+                </div>
+            </div>
+
             <p className="exam-wizard__section-title">Proctoring Rules</p>
             <div className="exam-wizard__rules">
                 {[
@@ -170,10 +202,10 @@ const StepExamDetails = ({ data, onChange, onNext }) => {
 };
 
 // ── Step 2: Question Builder ───────────────────────────────────────────────────
-const EMPTY_MCQ = { type: 'mcq', questionText: '', options: ['', '', '', ''], correctAnswer: '', marks: 1 };
+const EMPTY_MCQ = { type: 'mcq', questionText: '', options: ['', '', '', ''], correctAnswer: '', correctAnswers: [], multiCorrect: false, marks: 1 };
 const EMPTY_DESC = { type: 'descriptive', questionText: '', referenceAnswer: '', marks: 5 };
 
-const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack }) => {
+const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack, totalMarks }) => {
     const [form, setForm] = useState({ ...EMPTY_MCQ });
     const [qType, setQType] = useState('mcq');
     const [editIndex, setEditIndex] = useState(null); // null = adding new, number = editing that index
@@ -192,12 +224,34 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
         setForm(f => ({ ...f, options: opts }));
     };
 
+    const handleAddOption = () => {
+        if (form.options.length >= 10) { toast.error('Maximum 10 options allowed.'); return; }
+        setForm(f => ({ ...f, options: [...f.options, ''] }));
+    };
+
+    const handleRemoveOption = (idx) => {
+        if (form.options.length <= 2) { toast.error('At least 2 options are required.'); return; }
+        const removedText = form.options[idx];
+        const opts = form.options.filter((_, i) => i !== idx);
+        setForm(f => ({
+            ...f,
+            options: opts,
+            // If the removed option was the single correct answer, clear it
+            correctAnswer: f.correctAnswer === removedText ? '' : f.correctAnswer,
+            // Remove from multi-correct selections too
+            correctAnswers: (f.correctAnswers || []).filter(a => a !== removedText),
+        }));
+    };
+
     const handleEditClick = (index) => {
         const q = questions[index];
         setQType(q.type);
+        const isMulti = Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0;
         setForm({
             ...q,
             options: q.options ? [...q.options] : ['', '', '', ''],
+            correctAnswers: isMulti ? [...q.correctAnswers] : [],
+            multiCorrect: isMulti,
         });
         setEditIndex(index);
     };
@@ -207,11 +261,47 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
         setForm(qType === 'mcq' ? { ...EMPTY_MCQ } : { ...EMPTY_DESC });
     };
 
+    const handleToggleCorrectAnswer = (optText) => {
+        setForm(f => {
+            const current = f.correctAnswers || [];
+            if (current.includes(optText)) {
+                return { ...f, correctAnswers: current.filter(a => a !== optText) };
+            }
+            return { ...f, correctAnswers: [...current, optText] };
+        });
+    };
+
     const handleAddOrUpdate = () => {
         if (!form.questionText.trim()) { toast.error('Question text is required.'); return; }
         if (form.type === 'mcq') {
-            if (form.options.some(o => !o.trim())) { toast.error('All 4 options are required for MCQ.'); return; }
-            if (!form.correctAnswer.trim()) { toast.error('Correct answer is required.'); return; }
+            if (form.options.length < 2) { toast.error('At least 2 options are required for MCQ.'); return; }
+            if (form.options.some(o => !o.trim())) { toast.error('All options must be filled in before adding the question.'); return; }
+            if (form.multiCorrect) {
+                if (!form.correctAnswers || form.correctAnswers.length < 2) {
+                    toast.error('Select at least 2 correct answers for a multi-correct question.'); return;
+                }
+            } else {
+                if (!form.correctAnswer.trim()) { toast.error('Correct answer is required.'); return; }
+            }
+        }
+
+        const budget = Number(totalMarks) || 0;
+        const newMarks = Number(form.marks) || 0;
+        const existingTotal = questions.reduce((s, q, idx) => {
+            // Exclude the question being edited from the running total
+            if (isEditing && idx === editIndex) return s;
+            return s + (Number(q.marks) || 0);
+        }, 0);
+        const newRunningTotal = existingTotal + newMarks;
+
+        // Guard: block add/update if it would exceed the marks budget
+        if (budget > 0 && newRunningTotal > budget) {
+            const remaining = budget - existingTotal;
+            toast.error(
+                `Cannot ${isEditing ? 'update' : 'add'} question: total marks would exceed the exam limit of ${budget}. ` +
+                `Remaining budget: ${remaining} mark${remaining === 1 ? '' : 's'}.`
+            );
+            return;
         }
 
         if (isEditing) {
@@ -222,6 +312,13 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
             onAdd({ ...form });
         }
         setForm(qType === 'mcq' ? { ...EMPTY_MCQ } : { ...EMPTY_DESC });
+
+        // Auto-advance to Review step when marks budget is exactly filled
+        if (budget > 0 && newRunningTotal === budget) {
+            toast.success(`All ${budget} marks assigned. Moving to review.`);
+            // Small delay so the success toast is readable before navigation
+            setTimeout(() => onNext(), 800);
+        }
     };
 
     return (
@@ -236,7 +333,11 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
                             style={{ cursor: 'pointer' }}
                             title="Click to edit this question">
                             <span className="exam-wizard__q-num">{i + 1}</span>
-                            <span className="exam-wizard__q-badge">{q.type === 'mcq' ? 'MCQ' : 'Desc'}</span>
+                            <span className="exam-wizard__q-badge">
+                                {q.type === 'mcq'
+                                    ? (Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0 ? 'MCQ (Multi)' : 'MCQ')
+                                    : 'Desc'}
+                            </span>
                             {editIndex === i && <span className="exam-wizard__q-edit-badge">Editing</span>}
                             <span className="exam-wizard__q-text">{q.questionText}</span>
                             <span className="exam-wizard__q-marks">{q.marks} mk</span>
@@ -271,24 +372,111 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
                     <>
                         <div className="exam-wizard__options">
                             {form.options.map((opt, i) => (
-                                <div key={i} className="auth-form__field">
-                                    <p className="auth-form__label">Option {String.fromCharCode(65 + i)}</p>
+                                <div key={i} className="auth-form__field" style={{ position: 'relative' }}>
+                                    <p className="auth-form__label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <span>Option {String.fromCharCode(65 + i)}</span>
+                                        {form.options.length > 2 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRemoveOption(i)}
+                                                style={{
+                                                    background: 'none',
+                                                    border: 'none',
+                                                    color: '#f87171',
+                                                    cursor: 'pointer',
+                                                    fontSize: '0.8rem',
+                                                    fontWeight: 600,
+                                                    padding: '0 0.25rem',
+                                                    lineHeight: 1,
+                                                }}
+                                                title={`Remove option ${String.fromCharCode(65 + i)}`}
+                                            >
+                                                Remove
+                                            </button>
+                                        )}
+                                    </p>
                                     <input className="auth-form__input" value={opt}
                                         onChange={e => handleOptionChange(i, e.target.value)}
                                         placeholder={`Option ${String.fromCharCode(65 + i)}`} />
                                 </div>
                             ))}
                         </div>
-                        <div className="auth-form__field">
-                            <p className="auth-form__label">Correct Answer *</p>
-                            <select className="auth-form__input" value={form.correctAnswer}
-                                onChange={e => setForm(f => ({ ...f, correctAnswer: e.target.value }))}>
-                                <option value="">Select correct option</option>
-                                {form.options.map((opt, i) => (
-                                    <option key={i} value={opt}>{String.fromCharCode(65 + i)}: {opt || '(empty)'}</option>
-                                ))}
-                            </select>
+                        {form.options.length < 10 && (
+                            <button
+                                type="button"
+                                className="btn btn--ghost"
+                                onClick={handleAddOption}
+                                style={{ marginBottom: '0.75rem', fontSize: '0.85rem' }}
+                            >
+                                + Add Option
+                            </button>
+                        )}
+
+                        {/* Multi-correct toggle */}
+                        <div className="auth-form__field" style={{ marginBottom: '0.75rem' }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={!!form.multiCorrect}
+                                    onChange={e => setForm(f => ({
+                                        ...f,
+                                        multiCorrect: e.target.checked,
+                                        // Reset both answer fields when toggling
+                                        correctAnswer: '',
+                                        correctAnswers: [],
+                                    }))}
+                                />
+                                Allow multiple correct answers
+                            </label>
                         </div>
+
+                        {/* Correct answer selector */}
+                        {form.multiCorrect ? (
+                            <div className="auth-form__field">
+                                <p className="auth-form__label">Correct Answers * (select all that apply)</p>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginTop: '0.25rem' }}>
+                                    {form.options.map((opt, i) => {
+                                        const checked = (form.correctAnswers || []).includes(opt);
+                                        return (
+                                            <label key={i} style={{
+                                                display: 'flex', alignItems: 'center', gap: '0.5rem',
+                                                cursor: 'pointer', fontSize: '0.9rem',
+                                                padding: '0.4rem 0.6rem',
+                                                borderRadius: '0.4rem',
+                                                background: checked ? 'rgba(34,197,94,0.08)' : 'transparent',
+                                                border: checked ? '1px solid rgba(34,197,94,0.3)' : '1px solid transparent',
+                                                transition: 'all 0.15s',
+                                            }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={checked}
+                                                    onChange={() => handleToggleCorrectAnswer(opt)}
+                                                    disabled={!opt.trim()}
+                                                />
+                                                <span style={{ fontWeight: 600, marginRight: '0.25rem' }}>{String.fromCharCode(65 + i)}.</span>
+                                                <span>{opt || '(empty)'}</span>
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                                {form.correctAnswers && form.correctAnswers.length > 0 && (
+                                    <p style={{ fontSize: '0.78rem', color: '#22c55e', marginTop: '0.4rem' }}>
+                                        {form.correctAnswers.length} correct answer{form.correctAnswers.length !== 1 ? 's' : ''} selected
+                                    </p>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="auth-form__field">
+                                <p className="auth-form__label">Correct Answer *</p>
+                                <select className="auth-form__input" value={form.correctAnswer}
+                                    onChange={e => setForm(f => ({ ...f, correctAnswer: e.target.value }))}>
+                                    <option value="">Select correct option</option>
+                                    {form.options.map((opt, i) => (
+                                        <option key={i} value={opt}>{String.fromCharCode(65 + i)}: {opt || '(empty)'}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
                     </>
                 )}
 
@@ -311,6 +499,28 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack })
                             const num = parseInt(val, 10);
                             setForm(f => ({ ...f, marks: isNaN(num) ? 1 : Math.max(1, Math.min(100, num)) }));
                         }} />
+                    {(() => {
+                        const budget = Number(totalMarks) || 0;
+                        if (budget <= 0) return null;
+                        const usedByOthers = questions.reduce((s, q, idx) => {
+                            if (isEditing && idx === editIndex) return s;
+                            return s + (Number(q.marks) || 0);
+                        }, 0);
+                        const remaining = budget - usedByOthers;
+                        const currentInput = Number(form.marks) || 0;
+                        const wouldExceed = currentInput > remaining;
+                        return (
+                            <p style={{
+                                fontSize: '0.78rem',
+                                marginTop: '0.35rem',
+                                color: wouldExceed ? '#f87171' : 'var(--text-secondary)',
+                                fontWeight: wouldExceed ? 600 : 400,
+                            }}>
+                                Marks used: {usedByOthers + currentInput} / {budget}
+                                {wouldExceed && ' - Exceeds exam total marks limit'}
+                            </p>
+                        );
+                    })()}
                 </div>
 
                 <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
@@ -385,6 +595,14 @@ const StepReview = ({ examData, questions, onBack, onSave, isSaving, isEditing }
                             {` · Max ${examData.proctoringRules.tabSwitchLimit} tab switches`}
                         </p>
                     </div>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                        <p className="label">Assigned Students</p>
+                        <p className="exam-wizard__review-val">
+                            {examData.assignedEmailsText.trim() 
+                                ? `${examData.assignedEmailsText.split(',').filter(e=>e.trim()).length} student(s) assigned` 
+                                : 'Open to all (No restriction)'}
+                        </p>
+                    </div>
                 </div>
                 <h4 className="exam-wizard__review-sub">Questions ({questions.length})</h4>
                 <ol className="exam-wizard__review-qlist">
@@ -418,6 +636,7 @@ const INITIAL_EXAM = {
     title: '', description: '', subject: '', duration: 60,
     totalMarks: 100, passingMarks: 40,
     startTime: '', endTime: '',
+    assignedEmailsText: '',
     proctoringRules: {
         faceDetection: true, tabSwitchLimit: 3,
         enableNoFaceLimit: true, noFaceLimit: 3,
@@ -462,6 +681,7 @@ export default function CreateExam() {
                     passingMarks: exam.passingMarks || 40,
                     startTime: toDatetimeLocal(exam.startTime),
                     endTime: toDatetimeLocal(exam.endTime),
+                    assignedEmailsText: exam.assignedEmails ? exam.assignedEmails.join(', ') : '',
                     proctoringRules: {
                         faceDetection: exam.proctoringRules?.faceDetection ?? true,
                         tabSwitchLimit: exam.proctoringRules?.tabSwitchLimit ?? 3,
@@ -519,10 +739,18 @@ export default function CreateExam() {
 
         setIsSaving(true);
         try {
+            const payload = {
+                ...examData,
+                assignedEmails: examData.assignedEmailsText
+                    .split(',')
+                    .map(e => e.trim().toLowerCase())
+                    .filter(e => e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
+            };
+
             if (isEditing) {
                 // ── UPDATE MODE ──
                 // 1. Update exam details
-                await examService.updateExam(examId, examData);
+                await examService.updateExam(examId, payload);
 
                 // 2. Delete all original questions, then re-add current ones
                 // (simplest approach to handle adds/removes/reorders)
@@ -544,7 +772,7 @@ export default function CreateExam() {
             } else {
                 // ── CREATE MODE ──
                 // 1. Create the exam
-                const examRes = await examService.createExam(examData);
+                const examRes = await examService.createExam(payload);
                 const newExamId = examRes.data._id;
 
                 // 2. Add all questions
@@ -611,6 +839,7 @@ export default function CreateExam() {
                         onUpdate={(i, updatedQ) => setQuestions(prev => prev.map((q, idx) => idx === i ? updatedQ : q))}
                         onNext={() => setStep(2)}
                         onBack={() => setStep(0)}
+                        totalMarks={examData.totalMarks}
                     />
                 )}
                 {step === 2 && (

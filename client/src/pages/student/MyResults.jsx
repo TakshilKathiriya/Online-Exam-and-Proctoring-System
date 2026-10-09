@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import submissionService from '../../services/submissionService';
+import examService from '../../services/examService';
+import { downloadStudentResultPDF } from '../../services/pdfService';
 import './MyResults.css';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -72,6 +74,17 @@ export default function MyResults() {
         };
         load();
     }, []);
+
+    const handleDownloadPDF = async (sub) => {
+        try {
+            const examId = sub.examId?._id || sub.examId;
+            const qRes = await examService.getQuestions(examId);
+            const questions = qRes.data || [];
+            downloadStudentResultPDF(sub, questions);
+        } catch (err) {
+            toast.error('Failed to generate PDF. Please try again.');
+        }
+    };
 
     // Only show submitted submissions
     const submitted = submissions.filter(s => s.status === 'submitted');
@@ -219,12 +232,21 @@ export default function MyResults() {
                                                     <span className="mr-pub-date">
                                                         Published {formatDate(sub.publishedAt)}
                                                     </span>
-                                                    <Link
-                                                        to={`/student/submissions/${sub._id}/review`}
-                                                        className="mr-review-btn"
-                                                    >
-                                                        View Detailed Review →
-                                                    </Link>
+                                                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                                                        <button
+                                                            className="mr-pdf-btn"
+                                                            onClick={() => handleDownloadPDF(sub)}
+                                                            title="Download result as PDF"
+                                                        >
+                                                            Download PDF
+                                                        </button>
+                                                        <Link
+                                                            to={`/student/submissions/${sub._id}/review`}
+                                                            className="mr-review-btn"
+                                                        >
+                                                            View Detailed Review
+                                                        </Link>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>

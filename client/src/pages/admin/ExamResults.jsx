@@ -51,7 +51,7 @@ export default function ExamResults() {
             setLoading(true);
             try {
                 // Fetch exam info
-                const examRes = await examService.getExam(selectedExamId);
+                const examRes = await examService.getExamById(selectedExamId);
                 if (isMounted) setExamDetails(examRes.data || null);
 
                 // Fetch exam submissions

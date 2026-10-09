@@ -41,17 +41,41 @@ const seedAdminUser = async () => {
   }
 };
 
+const MAX_RETRIES = 5;
+const BASE_DELAY_MS = 2000;
+
 const connectDB = async () => {
-  try {
-    const conn = await mongoose.connect(process.env.MONGO_URI);
-    console.log(`MongoDB Connected: ${conn.connection.host}`);
-    await seedAdminUser();
-    return true;
-  } catch (error) {
-    console.error(`MongoDB connection failed: ${error.message}`);
-    process.exit(1);
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const conn = await mongoose.connect(process.env.MONGO_URI);
+      console.log(`MongoDB Connected: ${conn.connection.host}`);
+      await seedAdminUser();
+      return true;
+    } catch (error) {
+      const delay = BASE_DELAY_MS * Math.pow(2, attempt - 1);
+      console.error(
+        `MongoDB connection attempt ${attempt}/${MAX_RETRIES} failed: ${error.message}`
+      );
+      if (attempt < MAX_RETRIES) {
+        console.log(`Retrying in ${delay / 1000}s...`);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    }
   }
+  console.error(
+    'All MongoDB connection attempts exhausted. Server will run without database connectivity.'
+  );
+  return false;
 };
+
+// Log reconnection / disconnection events
+mongoose.connection.on('disconnected', () => {
+  console.warn('MongoDB disconnected. Mongoose will attempt automatic reconnection.');
+});
+
+mongoose.connection.on('reconnected', () => {
+  console.log('MongoDB reconnected successfully.');
+});
 
 const disconnectDB = async () => {
   await mongoose.disconnect();

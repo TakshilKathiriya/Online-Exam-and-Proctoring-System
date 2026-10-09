@@ -19,16 +19,31 @@ const shuffleArray = (arr) => {
 };
 
 // ── Helper: auto-grade MCQ questions ──────────────────────────────────────────
-// NOTE: options may be shuffled per-student, but correctAnswer is stored as the
-// original text value, so comparison always works regardless of display order.
+// NOTE: options may be shuffled per-student, but correctAnswer / correctAnswers
+// are stored as original text values, so comparison always works regardless of
+// display order. For multi-correct MCQ, the student response is an array that
+// must match the correctAnswers set exactly (all selected, none extra).
+const isMCQCorrect = (q, ans) => {
+    if (!ans || !ans.response) return false;
+    const isMultiCorrect = Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0;
+    if (isMultiCorrect) {
+        const studentArr = Array.isArray(ans.response) ? ans.response : [];
+        const correct = q.correctAnswers;
+        // Must select all correct options and no extras
+        return studentArr.length === correct.length &&
+            correct.every(c => studentArr.includes(c)) &&
+            studentArr.every(s => correct.includes(s));
+    }
+    // Single-correct MCQ
+    return typeof ans.response === 'string' && ans.response === q.correctAnswer;
+};
+
 const autoGrade = (questions, answers) => {
     let score = 0;
     for (const q of questions) {
         if (q.type !== QUESTION_TYPES.MCQ) continue;
         const ans = answers.find(a => a.questionId.toString() === q._id.toString());
-        if (ans && ans.response && ans.response === q.correctAnswer) {
-            score += q.marks;
-        }
+        if (isMCQCorrect(q, ans)) score += q.marks;
     }
     return score;
 };
@@ -88,6 +103,13 @@ const startExam = asyncHandler(async (req, res) => {
     }
     if (exam.endTime && now > exam.endTime) {
         return sendError(res, 400, 'This exam has already ended.');
+    }
+
+    // Strict access control: Check if student is in assigned emails (if any are assigned)
+    if (exam.assignedEmails && exam.assignedEmails.length > 0) {
+        if (!exam.assignedEmails.includes(req.user.email)) {
+            return sendError(res, 403, 'You are not assigned to this exam. Please contact your proctor.');
+        }
     }
 
     // Check for existing in-progress submission to resume, or create new attempt if submitted
@@ -597,9 +619,7 @@ const overrideScore = asyncHandler(async (req, res) => {
         } else if (q.type === QUESTION_TYPES.MCQ) {
             // Re-run auto-grade for this question
             const ans = submission.answers.find(a => a.questionId.toString() === qId);
-            if (ans && ans.response && ans.response === q.correctAnswer) {
-                newTotal += q.marks;
-            }
+            if (isMCQCorrect(q, ans)) newTotal += q.marks;
         } else if (q.type === QUESTION_TYPES.DESCRIPTIVE) {
             // Use AI evaluated score if not manually overridden
             const ans = submission.answers.find(a => a.questionId.toString() === qId);
@@ -740,9 +760,7 @@ const evaluateExamSubmissions = asyncHandler(async (req, res) => {
                     overriddenTotal += override.awardedMarks;
                 } else if (q.type === QUESTION_TYPES.MCQ) {
                     const ans = submission.answers.find(a => a.questionId.toString() === qId);
-                    if (ans && ans.response && ans.response === q.correctAnswer) {
-                        overriddenTotal += q.marks;
-                    }
+                    if (isMCQCorrect(q, ans)) overriddenTotal += q.marks;
                 } else if (q.type === QUESTION_TYPES.DESCRIPTIVE) {
                     const ans = submission.answers.find(a => a.questionId.toString() === qId);
                     if (ans && ans.aiScore !== null && ans.aiScore !== undefined) {
@@ -836,9 +854,7 @@ const reEvaluateSubmission = asyncHandler(async (req, res) => {
                 overriddenTotal += override.awardedMarks;
             } else if (q.type === QUESTION_TYPES.MCQ) {
                 const ans = submission.answers.find(a => a.questionId.toString() === qId);
-                if (ans && ans.response && ans.response === q.correctAnswer) {
-                    overriddenTotal += q.marks;
-                }
+                if (isMCQCorrect(q, ans)) overriddenTotal += q.marks;
             } else if (q.type === QUESTION_TYPES.DESCRIPTIVE) {
                 const ans = submission.answers.find(a => a.questionId.toString() === qId);
                 if (ans && ans.aiScore !== null && ans.aiScore !== undefined) {
@@ -941,7 +957,7 @@ const evaluateSingleAnswer = asyncHandler(async (req, res) => {
                 overriddenTotal += override.awardedMarks;
             } else if (q.type === QUESTION_TYPES.MCQ) {
                 const ans = submission.answers.find(a => a.questionId.toString() === qId);
-                if (ans && ans.response && ans.response === q.correctAnswer) overriddenTotal += q.marks;
+                if (isMCQCorrect(q, ans)) overriddenTotal += q.marks;
             } else if (q.type === QUESTION_TYPES.DESCRIPTIVE) {
                 const ans = submission.answers.find(a => a.questionId.toString() === qId);
                 if (ans && ans.aiScore !== null && ans.aiScore !== undefined) overriddenTotal += ans.aiScore;

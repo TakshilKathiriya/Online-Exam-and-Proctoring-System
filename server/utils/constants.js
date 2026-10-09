@@ -18,6 +18,7 @@ const EXAM_STATUS = {
 
 const QUESTION_TYPES = {
   MCQ: 'mcq',
+  MSQ: 'msq',   // Multiple-select MCQ (multi-correct answers)
   DESCRIPTIVE: 'descriptive',
 };
 

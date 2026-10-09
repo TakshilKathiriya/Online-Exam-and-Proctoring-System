@@ -92,6 +92,7 @@ const userRoutes = require('./routes/userRoutes');
 const examRoutes = require('./routes/examRoutes');
 const submissionRoutes = require('./routes/submissionRoutes');
 const violationRoutes = require('./routes/violationRoutes');
+const analyticsRoutes = require('./routes/analyticsRoutes');
 
 // Mount routes
 app.use('/api/v1/auth', authRoutes);
@@ -99,6 +100,7 @@ app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/exams', examRoutes);
 app.use('/api/v1/submissions', submissionRoutes);
 app.use('/api/v1/violations', violationRoutes);
+app.use('/api/v1/analytics', analyticsRoutes);
 
 // 404 handler for undefined routes
 app.use((req, res) => {
@@ -116,8 +118,8 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
-    // Connect to MongoDB (non-blocking — server starts even if DB is down)
-    await connectDB();
+    // Connect to MongoDB (non-blocking -- server starts even if DB is down)
+    const dbConnected = await connectDB();
 
     const server = app.listen(PORT, () => {
         console.log(`\n Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
@@ -239,11 +241,29 @@ const startServer = async () => {
         });
     });
 
-    // Start background exam lifecycle updater (runs every 30 seconds)
-    const { initExamLifecycleCron } = require('./utils/examLifecycle');
-    initExamLifecycleCron(30000);
+    // Start background exam lifecycle updater only if DB connected
+    if (dbConnected) {
+        const { initExamLifecycleCron } = require('./utils/examLifecycle');
+        initExamLifecycleCron(30000);
+    } else {
+        console.warn('Exam lifecycle cron skipped -- database is not connected.');
+    }
 };
+
+// Global safety nets to prevent silent crashes
+process.on('unhandledRejection', (reason, promise) => {
+    console.error('Unhandled Promise Rejection:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+    console.error('Uncaught Exception:', err);
+    // Allow the process to stay alive for non-fatal errors in development
+    if (process.env.NODE_ENV !== 'development') {
+        process.exit(1);
+    }
+});
 
 startServer();
 
 module.exports = app;
+

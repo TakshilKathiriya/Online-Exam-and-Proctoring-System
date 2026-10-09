@@ -2,9 +2,13 @@ import React, { useEffect, useState, useCallback } from 'react';
 import useAuth from '../../hooks/useAuth';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
+import StatsCard from '../../components/dashboard/StatsCard';
+import RecentActivity from '../../components/dashboard/RecentActivity';
 import { useNavigate } from 'react-router-dom';
+import analyticsService from '../../services/analyticsService';
 import examService from '../../services/examService';
 import violationService from '../../services/violationService';
+import '../../components/dashboard/Dashboard.css';
 
 // Format a violation timestamp into a human-readable relative label
 const formatTimeAgo = (dateStr) => {
@@ -35,6 +39,7 @@ const ProctorDashboard = () => {
     const { user } = useAuth();
     const navigate = useNavigate();
 
+    const [analytics, setAnalytics] = useState(null);
     const [exams, setExams] = useState([]);
     const [violations, setViolations] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -44,19 +49,17 @@ const ProctorDashboard = () => {
         setLoading(true);
         setError(null);
         try {
-            const [examsRes, violationsRes] = await Promise.all([
+            const [analyticsRes, examsRes, violationsRes] = await Promise.all([
+                analyticsService.getProctorAnalytics(),
                 examService.getExams({ limit: 100 }),
                 violationService.getAllViolations({ limit: 20 }),
             ]);
 
-            // examService.getExams() → returns response.data = { success, message, data: [...], pagination }
-            // so the exams array lives at examsRes.data
+            setAnalytics(analyticsRes?.data || null);
+
             const examList = Array.isArray(examsRes?.data) ? examsRes.data : [];
             setExams(examList);
 
-            // violationService.getAllViolations() → returns raw axios response
-            // Server uses sendSuccess(res, 200, '...', { violations: [...], total, ... })
-            // so the array is at: violationsRes.data.data.violations
             const vList = Array.isArray(violationsRes?.data?.data?.violations)
                 ? violationsRes.data.data.violations
                 : [];
@@ -73,16 +76,37 @@ const ProctorDashboard = () => {
         loadDashboardData();
     }, [loadDashboardData]);
 
-    // Computed stats
+    // Computed stats from exams list
     const liveExamCount = exams.filter((e) => e.status === 'active').length;
     const totalExamCount = exams.length;
     const unreviewedViolations = violations.filter((v) => !v.reviewed);
     const violationAlertCount = unreviewedViolations.length;
 
-    // Recent feed entries: violations first, then active exams
-    const recentFeed = [...violations]
+    // Activity feed from recent violations mapped to RecentActivity format
+    const activityFeed = violations
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-        .slice(0, 5);
+        .slice(0, 5)
+        .map((v) => ({
+            id: v._id,
+            title: `${formatViolationType(v.type)}${v.studentId?.name ? ` \u2014 ${v.studentId.name}` : ''}`,
+            subtitle: `${v.examId?.title || 'Unknown exam'}${v.reviewed ? ' (Reviewed)' : ' (Pending review)'}`,
+            timestamp: v.createdAt,
+            type: 'violation',
+        }));
+
+    // Active exam entries for the feed
+    const activeExamFeed = exams
+        .filter((e) => e.status === 'active')
+        .slice(0, 2)
+        .map((e) => ({
+            id: e._id,
+            title: `${e.title} is live`,
+            subtitle: `${e.subject} \u00b7 Proctoring system active`,
+            timestamp: e.updatedAt || e.createdAt,
+            type: 'exam',
+        }));
+
+    const combinedFeed = [...activeExamFeed, ...activityFeed].slice(0, 6);
 
     return (
         <div className="proctor-dashboard-container" id="proctor-dashboard">
@@ -94,24 +118,23 @@ const ProctorDashboard = () => {
             </div>
 
             {error && (
-                <div
-                    style={{
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        border: '1px solid var(--danger)',
-                        borderRadius: '0.5rem',
-                        padding: '0.75rem 1rem',
-                        color: 'var(--danger)',
-                        marginBottom: '1.5rem',
-                        fontSize: '0.875rem',
-                    }}
-                >
+                <div style={{
+                    background: 'rgba(239, 68, 68, 0.1)',
+                    border: '1px solid var(--danger)',
+                    borderRadius: '0.5rem',
+                    padding: '0.75rem 1rem',
+                    color: 'var(--danger)',
+                    marginBottom: '1.5rem',
+                    fontSize: '0.875rem',
+                }}>
                     {error}
                 </div>
             )}
 
+            {/* Primary Cards */}
             <div
                 className="dashboard__content"
-                style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.5rem', marginBottom: '1.5rem' }}
             >
                 <Card variant="accent" title="Live Exams" subtitle="Active exams requiring proctoring">
                     <div style={{ fontSize: '2.5rem', fontWeight: '800', margin: '1rem 0', color: 'var(--primary-light)' }}>
@@ -153,7 +176,7 @@ const ProctorDashboard = () => {
                     </Button>
                 </Card>
 
-                <Card title="Manage & Create Exams" subtitle="Create, edit, and configure exams">
+                <Card title="Manage Exams" subtitle="Create, edit, and configure exams">
                     <div style={{ fontSize: '2.5rem', fontWeight: '800', margin: '1rem 0', color: 'var(--info)' }}>
                         {loading ? (
                             <span style={{ fontSize: '1.25rem', fontWeight: '400', color: 'var(--text-muted)' }}>Loading...</span>
@@ -174,82 +197,45 @@ const ProctorDashboard = () => {
                 </Card>
             </div>
 
+            {/* Analytics Stats Row */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+                <StatsCard
+                    loading={loading}
+                    title="Pass Rate"
+                    value={analytics?.submissions?.passRate != null ? `${analytics.submissions.passRate}%` : '\u2014'}
+                    subtitle={analytics?.submissions?.submitted != null ? `${analytics.submissions.submitted} submissions` : 'Across your exams'}
+                    accent="var(--success)"
+                />
+                <StatsCard
+                    loading={loading}
+                    title="Avg Score"
+                    value={analytics?.submissions?.avgScore != null ? `${analytics.submissions.avgScore}%` : '\u2014'}
+                    subtitle="Average across your exams"
+                    accent="var(--warning)"
+                />
+                <StatsCard
+                    loading={loading}
+                    title="Completed Exams"
+                    value={analytics?.exams?.completed ?? '\u2014'}
+                    subtitle={analytics?.exams?.total != null ? `Out of ${analytics.exams.total} total` : undefined}
+                    accent="var(--primary-light)"
+                />
+                <StatsCard
+                    loading={loading}
+                    title="Total Violations"
+                    value={analytics?.violations?.total ?? '\u2014'}
+                    subtitle={analytics?.violations?.unreviewed != null ? `${analytics.violations.unreviewed} unreviewed` : undefined}
+                    accent="var(--danger)"
+                />
+            </div>
+
+            {/* Live Proctor Feed */}
             <Card title="Live Proctor Feed">
-                {loading ? (
-                    <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginTop: '0.5rem' }}>
-                        Loading feed...
-                    </p>
-                ) : recentFeed.length === 0 && liveExamCount === 0 ? (
-                    <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginTop: '0.5rem' }}>
-                        No active events. All clear.
-                    </p>
-                ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.5rem' }}>
-                        {/* Show active exams at the top of the feed */}
-                        {exams
-                            .filter((e) => e.status === 'active')
-                            .slice(0, 2)
-                            .map((exam, idx) => (
-                                <div
-                                    key={`exam-${exam._id}`}
-                                    style={{
-                                        display: 'flex',
-                                        justifyContent: 'space-between',
-                                        alignItems: 'flex-start',
-                                        paddingBottom: '0.75rem',
-                                        borderBottom: '1px solid var(--border)',
-                                    }}
-                                >
-                                    <div>
-                                        <p style={{ margin: 0, fontWeight: '600' }}>{exam.title} is live</p>
-                                        <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                                            {exam.subject} &middot; Proctoring system active
-                                        </p>
-                                    </div>
-                                    <span style={{ fontSize: '0.875rem', fontWeight: '600', color: 'var(--success)', whiteSpace: 'nowrap', marginLeft: '1rem' }}>
-                                        LIVE NOW
-                                    </span>
-                                </div>
-                            ))}
-
-                        {/* Recent violation events */}
-                        {recentFeed.slice(0, 3).map((violation, idx) => {
-                            const isLast = idx === Math.min(recentFeed.length, 3) - 1 && liveExamCount === 0;
-                            return (
-                                <div
-                                    key={`violation-${violation._id}`}
-                                    style={{
-                                        display: 'flex',
-                                        justifyContent: 'space-between',
-                                        alignItems: 'flex-start',
-                                        paddingBottom: isLast ? 0 : '0.75rem',
-                                        borderBottom: isLast ? 'none' : '1px solid var(--border)',
-                                    }}
-                                >
-                                    <div>
-                                        <p style={{ margin: 0, fontWeight: '600' }}>
-                                            {formatViolationType(violation.type)}
-                                            {violation.studentId?.name ? ` — ${violation.studentId.name}` : ''}
-                                        </p>
-                                        <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                                            {violation.examId?.title || 'Unknown exam'}
-                                            {violation.reviewed ? ' (Reviewed)' : ' (Pending review)'}
-                                        </p>
-                                    </div>
-                                    <span style={{ fontSize: '0.875rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', marginLeft: '1rem' }}>
-                                        {formatTimeAgo(violation.createdAt)}
-                                    </span>
-                                </div>
-                            );
-                        })}
-
-                        {recentFeed.length === 0 && liveExamCount > 0 && (
-                            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.875rem' }}>
-                                No violation events logged yet for active exams.
-                            </p>
-                        )}
-                    </div>
-                )}
+                <RecentActivity
+                    loading={loading}
+                    items={combinedFeed}
+                    emptyText="No active events. All clear."
+                />
             </Card>
         </div>
     );

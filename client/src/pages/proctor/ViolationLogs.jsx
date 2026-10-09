@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import violationService from '../../services/violationService';
 import examService from '../../services/examService';
 import Button from '../../components/common/Button';
+import { downloadViolationAuditPDF } from '../../services/pdfService';
 import './ViolationLogs.css';
 
 export default function ViolationLogs() {
@@ -81,6 +82,21 @@ export default function ViolationLogs() {
         }
     };
 
+    const handleDownloadAuditPDF = () => {
+        const examMeta = selectedExam
+            ? exams.find(e => e._id === selectedExam) || {}
+            : {};
+        const title = examMeta.title || 'All Exams';
+        try {
+            downloadViolationAuditPDF(filteredViolations, title, {
+                subject: examMeta.subject,
+                code: examMeta.code,
+            });
+        } catch (err) {
+            toast.error('Failed to generate audit PDF. Please try again.');
+        }
+    };
+
     // ── Formatters ────────────────────────────────────────────────────────────
     const formatTypeLabel = (type) => {
         switch (type) {
@@ -125,9 +141,14 @@ export default function ViolationLogs() {
                         Comprehensive security audit history, incident snapshots, and proctor review records.
                     </p>
                 </div>
-                <Button variant="secondary" onClick={() => navigate('/proctor/dashboard')}>
-                    Back to Dashboard
-                </Button>
+                <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                    <Button variant="outline" size="sm" onClick={handleDownloadAuditPDF}>
+                        Download Audit PDF
+                    </Button>
+                    <Button variant="secondary" onClick={() => navigate('/proctor/dashboard')}>
+                        Back to Dashboard
+                    </Button>
+                </div>
             </div>
 
             {/* KPI Summary Cards */}
