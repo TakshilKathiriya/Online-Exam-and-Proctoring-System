@@ -5,7 +5,7 @@
 - Read the existing React application structure before changing code.
 - Identify the routing system, styling approach, state management, and API client.
 - Reuse established patterns and components.
-- Explain the proposed approach before implementing significant features.
+- Explain the proposed approach before impleme      nting significant features.
 - Check how the new feature affects existing pages and user journeys.
 
 ## 2. React Architecture

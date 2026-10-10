@@ -3,6 +3,7 @@ const Exam = require('../models/Exam');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { ROLES } = require('../utils/constants');
+const { uploadQuestionImage, deleteCloudinaryImage } = require('../utils/cloudinary');
 
 /**
  * Helper: verify that the requesting proctor owns the exam
@@ -46,10 +47,24 @@ const addQuestion = asyncHandler(async (req, res) => {
     // Count existing questions to set the order
     const count = await Question.countDocuments({ exam: examId });
 
+    // Extract optional base64 image from request body
+    const { imageBase64, ...questionData } = req.body;
+
+    let imageUrl = questionData.imageUrl || '';
+    let imagePublicId = questionData.imagePublicId || '';
+
+    if (imageBase64) {
+        const result = await uploadQuestionImage(imageBase64, { examId });
+        imageUrl = result.url;
+        imagePublicId = result.publicId;
+    }
+
     const question = await Question.create({
-        ...req.body,
+        ...questionData,
         exam: examId,
         order: count,
+        imageUrl,
+        imagePublicId,
     });
 
     // Push question ref into exam.questions array
@@ -72,7 +87,29 @@ const updateQuestion = asyncHandler(async (req, res) => {
     const question = await Question.findOne({ _id: id, exam: examId });
     if (!question) return sendError(res, 404, 'Question not found in this exam.');
 
-    const updated = await Question.findByIdAndUpdate(id, req.body, {
+    // Extract optional base64 image from request body
+    const { imageBase64, removeImage, ...updateData } = req.body;
+
+    // Case 1: new image provided — delete old one and upload new
+    if (imageBase64) {
+        if (question.imagePublicId) {
+            await deleteCloudinaryImage(question.imagePublicId);
+        }
+        const result = await uploadQuestionImage(imageBase64, { examId });
+        updateData.imageUrl = result.url;
+        updateData.imagePublicId = result.publicId;
+    }
+
+    // Case 2: explicitly remove the existing image
+    if (removeImage && !imageBase64) {
+        if (question.imagePublicId) {
+            await deleteCloudinaryImage(question.imagePublicId);
+        }
+        updateData.imageUrl = '';
+        updateData.imagePublicId = '';
+    }
+
+    const updated = await Question.findByIdAndUpdate(id, updateData, {
         new: true,
         runValidators: true,
     });
@@ -93,6 +130,11 @@ const deleteQuestion = asyncHandler(async (req, res) => {
 
     const question = await Question.findOne({ _id: id, exam: examId });
     if (!question) return sendError(res, 404, 'Question not found in this exam.');
+
+    // Delete associated Cloudinary image if present
+    if (question.imagePublicId) {
+        await deleteCloudinaryImage(question.imagePublicId);
+    }
 
     await Question.findByIdAndDelete(id);
     await Exam.findByIdAndUpdate(examId, { $pull: { questions: id } });

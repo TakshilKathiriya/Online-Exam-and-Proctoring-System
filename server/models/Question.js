@@ -54,6 +54,18 @@ const questionSchema = new mongoose.Schema(
             required: [true, 'Marks are required'],
             min: [1, 'Marks must be at least 1'],
         },
+        // Optional image attached to the question — stored exclusively on Cloudinary
+        imageUrl: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+        // Cloudinary public_id for the image (needed to delete old images on update)
+        imagePublicId: {
+            type: String,
+            trim: true,
+            default: '',
+        },
         order: {
             type: Number,
             default: 0,

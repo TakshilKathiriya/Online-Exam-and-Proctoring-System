@@ -202,8 +202,8 @@ const StepExamDetails = ({ data, onChange, onNext }) => {
 };
 
 // ── Step 2: Question Builder ───────────────────────────────────────────────────
-const EMPTY_MCQ = { type: 'mcq', questionText: '', options: ['', '', '', ''], correctAnswer: '', correctAnswers: [], multiCorrect: false, marks: 1 };
-const EMPTY_DESC = { type: 'descriptive', questionText: '', referenceAnswer: '', marks: 5 };
+const EMPTY_MCQ = { type: 'mcq', questionText: '', options: ['', '', '', ''], correctAnswer: '', correctAnswers: [], multiCorrect: false, marks: 1, imageBase64: '', imageUrl: '' };
+const EMPTY_DESC = { type: 'descriptive', questionText: '', referenceAnswer: '', marks: 5, imageBase64: '', imageUrl: '' };
 
 const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack, totalMarks }) => {
     const [form, setForm] = useState({ ...EMPTY_MCQ });
@@ -216,6 +216,23 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack, t
         setQType(type);
         setForm(type === 'mcq' ? { ...EMPTY_MCQ } : { ...EMPTY_DESC });
         setEditIndex(null); // cancel any edit when switching type
+    };
+
+    // ── Image helpers ──────────────────────────────────────────────────────────
+    const handleImageChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) { toast.error('Image must be under 5 MB.'); return; }
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+            setForm(f => ({ ...f, imageBase64: evt.target.result, imageUrl: '' }));
+        };
+        reader.readAsDataURL(file);
+        e.target.value = null; // reset so same file can be re-selected
+    };
+
+    const handleRemoveImage = () => {
+        setForm(f => ({ ...f, imageBase64: '', imageUrl: '', removeImage: true }));
     };
 
     const handleOptionChange = (idx, val) => {
@@ -252,6 +269,8 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack, t
             options: q.options ? [...q.options] : ['', '', '', ''],
             correctAnswers: isMulti ? [...q.correctAnswers] : [],
             multiCorrect: isMulti,
+            imageBase64: '',          // base64 cleared — existing URL shown via imageUrl
+            imageUrl: q.imageUrl || '',
         });
         setEditIndex(index);
     };
@@ -339,6 +358,11 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack, t
                                     : 'Desc'}
                             </span>
                             {editIndex === i && <span className="exam-wizard__q-edit-badge">Editing</span>}
+                            {(q.imageBase64 || q.imageUrl) && (
+                                <span title="Has image" style={{ fontSize: '0.75rem', color: 'var(--primary-light, #818cf8)', display: 'flex', alignItems: 'center', gap: '2px' }}>
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                                </span>
+                            )}
                             <span className="exam-wizard__q-text">{q.questionText}</span>
                             <span className="exam-wizard__q-marks">{q.marks} mk</span>
                             <button className="exam-wizard__q-remove" onClick={(e) => { e.stopPropagation(); onRemove(i); if (editIndex === i) handleCancelEdit(); }}
@@ -366,6 +390,100 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack, t
                         value={form.questionText}
                         onChange={e => setForm(f => ({ ...f, questionText: e.target.value }))}
                         placeholder="Enter question..." />
+                </div>
+
+                {/* ── Optional Question Image ─────────────────────────────── */}
+                <div className="auth-form__field">
+                    <p className="auth-form__label">Question Image <span style={{ fontWeight: 400, color: 'var(--text-secondary)', fontSize: '0.8rem' }}>(optional)</span></p>
+                    {/* Preview area */}
+                    {(form.imageBase64 || form.imageUrl) && (
+                        <div style={{
+                            position: 'relative',
+                            display: 'inline-block',
+                            marginBottom: '0.75rem',
+                            borderRadius: '0.5rem',
+                            overflow: 'hidden',
+                            border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
+                        }}>
+                            <img
+                                src={form.imageBase64 || form.imageUrl}
+                                alt="Question preview"
+                                style={{ display: 'block', maxHeight: '180px', maxWidth: '100%', objectFit: 'contain' }}
+                            />
+                            <button
+                                type="button"
+                                onClick={handleRemoveImage}
+                                title="Remove image"
+                                style={{
+                                    position: 'absolute',
+                                    top: '6px',
+                                    right: '6px',
+                                    background: 'rgba(0,0,0,0.65)',
+                                    color: '#fff',
+                                    border: 'none',
+                                    borderRadius: '50%',
+                                    width: '26px',
+                                    height: '26px',
+                                    fontSize: '1rem',
+                                    lineHeight: '1',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                }}
+                            >&times;</button>
+                        </div>
+                    )}
+                    {/* Upload button */}
+                    {!(form.imageBase64 || form.imageUrl) && (
+                        <label style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            padding: '0.45rem 1rem',
+                            borderRadius: '0.4rem',
+                            border: '1.5px dashed var(--primary-light, #818cf8)',
+                            color: 'var(--primary-light, #818cf8)',
+                            fontSize: '0.85rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            transition: 'background 0.15s',
+                        }}
+                            onMouseEnter={e => e.currentTarget.style.background = 'rgba(129,140,248,0.08)'}
+                            onMouseLeave={e => e.currentTarget.style.background = ''}
+                        >
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                            Upload Image
+                            <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/gif,image/webp"
+                                style={{ display: 'none' }}
+                                onChange={handleImageChange}
+                            />
+                        </label>
+                    )}
+                    {(form.imageBase64 || form.imageUrl) && (
+                        <label style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            marginLeft: '0.5rem',
+                            padding: '0.35rem 0.75rem',
+                            borderRadius: '0.4rem',
+                            border: '1px solid var(--border-color, rgba(255,255,255,0.18))',
+                            color: 'var(--text-secondary)',
+                            fontSize: '0.8rem',
+                            cursor: 'pointer',
+                        }}>
+                            Replace Image
+                            <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/gif,image/webp"
+                                style={{ display: 'none' }}
+                                onChange={handleImageChange}
+                            />
+                        </label>
+                    )}
                 </div>
 
                 {qType === 'mcq' && (
@@ -400,17 +518,22 @@ const StepQuestions = ({ questions, onAdd, onRemove, onUpdate, onNext, onBack, t
                                         placeholder={`Option ${String.fromCharCode(65 + i)}`} />
                                 </div>
                             ))}
+
+                            {form.options.length < 10 && (
+                                <div className="auth-form__field">
+                                    <p className="auth-form__label" style={{ opacity: 0.65 }}>
+                                        <span>Option {String.fromCharCode(65 + form.options.length)}</span>
+                                    </p>
+                                    <button
+                                        type="button"
+                                        className="auth-form__input exam-wizard__add-option-btn"
+                                        onClick={handleAddOption}
+                                    >
+                                        + Add Option
+                                    </button>
+                                </div>
+                            )}
                         </div>
-                        {form.options.length < 10 && (
-                            <button
-                                type="button"
-                                className="btn btn--ghost"
-                                onClick={handleAddOption}
-                                style={{ marginBottom: '0.75rem', fontSize: '0.85rem' }}
-                            >
-                                + Add Option
-                            </button>
-                        )}
 
                         {/* Multi-correct toggle */}
                         <div className="auth-form__field" style={{ marginBottom: '0.75rem' }}>
@@ -612,6 +735,20 @@ const StepReview = ({ examData, questions, onBack, onSave, isSaving, isEditing }
                                 <span className="exam-wizard__q-badge">{q.type === 'mcq' ? 'MCQ' : 'Desc'}</span>
                                 {' '}{q.questionText} <em>({q.marks} mk)</em>
                             </p>
+                            {(q.imageBase64 || q.imageUrl) && (
+                                <img
+                                    src={q.imageBase64 || q.imageUrl}
+                                    alt={`Question ${i + 1} image`}
+                                    style={{
+                                        marginTop: '0.4rem',
+                                        maxHeight: '100px',
+                                        maxWidth: '200px',
+                                        objectFit: 'contain',
+                                        borderRadius: '0.35rem',
+                                        border: '1px solid var(--border-color, rgba(255,255,255,0.1))',
+                                    }}
+                                />
+                            )}
                         </li>
                     ))}
                 </ol>
@@ -701,8 +838,12 @@ export default function CreateExam() {
                         questionText: q.questionText || '',
                         options: q.options || ['', '', '', ''],
                         correctAnswer: q.correctAnswer || '',
+                        correctAnswers: q.correctAnswers || [],
                         referenceAnswer: q.referenceAnswer || '',
                         marks: q.marks || 1,
+                        imageUrl: q.imageUrl || '',
+                        imagePublicId: q.imagePublicId || '',
+                        imageBase64: '',
                     }));
                     setQuestions(mappedQuestions);
                     setOriginalQuestionIds(exam.questions.map(q => q._id));

@@ -115,6 +115,28 @@ export default function QuestionPanel({ question, index, total, answer, onAnswer
             {/* Question text */}
             <p className="qp-text">{question.questionText}</p>
 
+            {/* Question image (if uploaded by proctor) */}
+            {question.imageUrl && (
+                <div style={{
+                    margin: '0.75rem 0 1rem',
+                    borderRadius: '0.5rem',
+                    overflow: 'hidden',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    display: 'inline-block',
+                }}>
+                    <img
+                        src={question.imageUrl}
+                        alt="Question figure"
+                        style={{
+                            display: 'block',
+                            maxWidth: '100%',
+                            maxHeight: '300px',
+                            objectFit: 'contain',
+                        }}
+                    />
+                </div>
+            )}
+
             {/* Answer area */}
             <div className="qp-answers">
                 {question.type === 'mcq' && (() => {

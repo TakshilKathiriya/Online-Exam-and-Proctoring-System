@@ -16,14 +16,19 @@ const isCloudinaryConfigured = () => {
     );
 };
 
-if (isCloudinaryConfigured()) {
-    cloudinary.config({
-        cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-        api_key: process.env.CLOUDINARY_API_KEY,
-        api_secret: process.env.CLOUDINARY_API_SECRET,
-        secure: true,
-    });
-}
+const ensureCloudinaryConfig = () => {
+    if (isCloudinaryConfigured()) {
+        cloudinary.config({
+            cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+            api_key: process.env.CLOUDINARY_API_KEY,
+            api_secret: process.env.CLOUDINARY_API_SECRET,
+            secure: true,
+        });
+    }
+};
+
+// Initial config attempt
+ensureCloudinaryConfig();
 
 /**
  * Upload base64 violation snapshot strictly to Cloudinary
@@ -34,6 +39,8 @@ if (isCloudinaryConfigured()) {
  */
 const uploadViolationSnapshot = async (base64Data, metadata = {}) => {
     if (!base64Data) return '';
+
+    ensureCloudinaryConfig();
 
     if (!isCloudinaryConfigured()) {
         console.warn('Cloudinary is not configured in .env. Violation snapshot could not be uploaded.');
@@ -57,8 +64,58 @@ const uploadViolationSnapshot = async (base64Data, metadata = {}) => {
     }
 };
 
+/**
+ * Upload a question image to Cloudinary.
+ * Falls back to data URL if Cloudinary is not configured or fails, ensuring questions never lose images.
+ * @param {string} base64Data - Data URL or raw base64 string
+ * @param {Object} metadata - Optional metadata (examId)
+ * @returns {Promise<{ url: string, publicId: string }>}
+ */
+const uploadQuestionImage = async (base64Data, metadata = {}) => {
+    if (!base64Data) return { url: '', publicId: '' };
+
+    ensureCloudinaryConfig();
+
+    if (!isCloudinaryConfigured()) {
+        console.warn('Cloudinary is not configured in .env. Using data URL fallback.');
+        return { url: base64Data, publicId: '' };
+    }
+
+    try {
+        const uploadResult = await cloudinary.uploader.upload(base64Data, {
+            folder: 'exam_proctoring/question_images',
+            resource_type: 'image',
+            tags: [
+                metadata.examId ? `exam_${metadata.examId}` : 'exam',
+                'question_image',
+            ],
+        });
+        return { url: uploadResult.secure_url, publicId: uploadResult.public_id };
+    } catch (err) {
+        console.error('Cloudinary question image upload error:', err.message);
+        return { url: base64Data, publicId: '' };
+    }
+};
+
+/**
+ * Delete an image from Cloudinary by its public_id.
+ * Safe to call with an empty/null publicId — it will be a no-op.
+ * @param {string} publicId - Cloudinary public_id of the image to delete
+ */
+const deleteCloudinaryImage = async (publicId) => {
+    ensureCloudinaryConfig();
+    if (!publicId || !isCloudinaryConfigured()) return;
+    try {
+        await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
+    } catch (err) {
+        console.error('Cloudinary image deletion error:', err.message);
+    }
+};
+
 module.exports = {
     cloudinary,
     isCloudinaryConfigured,
     uploadViolationSnapshot,
+    uploadQuestionImage,
+    deleteCloudinaryImage,
 };

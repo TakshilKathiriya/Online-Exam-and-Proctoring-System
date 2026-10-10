@@ -456,6 +456,26 @@ export default function SubmissionReview() {
                             {/* ── Section 2: Question Text ── */}
                             <section className="sr-section sr-question-text">
                                 <p>{q.questionText}</p>
+                                {q.imageUrl && (
+                                    <div style={{
+                                        margin: '0.75rem 0 0',
+                                        borderRadius: '0.5rem',
+                                        overflow: 'hidden',
+                                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                                        display: 'inline-block',
+                                    }}>
+                                        <img
+                                            src={q.imageUrl}
+                                            alt="Question figure"
+                                            style={{
+                                                display: 'block',
+                                                maxWidth: '100%',
+                                                maxHeight: '300px',
+                                                objectFit: 'contain',
+                                            }}
+                                        />
+                                    </div>
+                                )}
                             </section>
 
                             {/* ── Section 3: Answer Display ── */}
