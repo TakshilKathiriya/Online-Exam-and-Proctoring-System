@@ -22,7 +22,7 @@ const violationSchema = new mongoose.Schema(
         },
         type: {
             type: String,
-            enum: ['no_face', 'multiple_faces', 'tab_switch', 'fullscreen_exit', 'copy_paste', 'right_click', 'devtools_open'],
+            enum: ['no_face', 'multiple_faces', 'face_mismatch', 'tab_switch', 'fullscreen_exit', 'copy_paste', 'right_click', 'devtools_open', 'multi_screen'],
             required: [true, 'Violation type is required'],
         },
         severity: {

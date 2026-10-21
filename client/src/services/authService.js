@@ -18,8 +18,14 @@ export const authService = {
     updateProfile: async (data) => {
         return api.put('/auth/me', data);
     },
-    updateFaceReference: async (faceReference) => {
-        return api.put('/auth/me/face-reference', { faceReference });
+    updateFaceReference: async (faceReference, photo = null) => {
+        const payload = typeof faceReference === 'object' && !Array.isArray(faceReference) && faceReference.faceReference
+            ? faceReference
+            : { faceReference, photo };
+        return api.put('/auth/me/face-reference', payload);
+    },
+    saveRegistrationPhoto: async ({ faceReference, photo }) => {
+        return api.put('/auth/me/registration-photo', { faceReference, photo });
     },
     changePassword: (data) => api.put('/auth/password', data),
 };

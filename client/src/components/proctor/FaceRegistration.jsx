@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as faceapi from '@vladmandic/face-api';
 import toast from 'react-hot-toast';
 import authService from '../../services/authService';
+import '../../styles/AvailableExams.css';
 
 export default function FaceRegistration({ onComplete, onCancel }) {
     const videoRef = useRef(null);
@@ -64,14 +65,26 @@ export default function FaceRegistration({ onComplete, onCancel }) {
                 return;
             }
 
-            // Save the descriptor string
-            const descriptorStr = JSON.stringify(Array.from(detections.descriptor));
-            await authService.updateFaceReference(descriptorStr);
-            toast.success("Face registered successfully!");
+            // Capture snapshot photo
+            const video = videoRef.current;
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth || 640;
+            canvas.height = video.videoHeight || 480;
+            const ctx = canvas.getContext('2d');
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const photo = canvas.toDataURL('image/jpeg', 0.85);
+
+            // Save the descriptor array and photo to user profile
+            const descriptorArray = Array.from(detections.descriptor);
+            const res = await authService.saveRegistrationPhoto({ faceReference: descriptorArray, photo });
+            toast.success("Face and registration photo saved successfully!");
             stopCamera();
-            onComplete(descriptorStr);
+            onComplete?.(res?.data?.user || { faceReference: descriptorArray, registrationPhoto: photo });
         } catch (err) {
-            toast.error("Failed to register face.");
+            console.error('Failed to register face:', err);
+            toast.error("Failed to register face. Please try again.");
         } finally {
             setIsDetecting(false);
         }

@@ -63,11 +63,15 @@ const examSchema = new mongoose.Schema(
             enableNoFaceLimit: { type: Boolean, default: true },
             noFaceLimit: { type: Number, default: 1, min: 1, max: 20 },
             multipleFaceLimit: { type: Number, default: 1, min: 1, max: 20 },
+            faceMismatchLimit: { type: Number, default: 2, min: 1, max: 20 },
             fullscreenExitLimit: { type: Number, default: 3, min: 1, max: 20 },
             totalViolationLimit: { type: Number, default: 6, min: 1, max: 50 },
             fullScreenRequired: { type: Boolean, default: true },
             blockCopyPaste: { type: Boolean, default: true },
             disableDevTools: { type: Boolean, default: true },
+            blockMultiScreen: { type: Boolean, default: true },
+            multiScreenLimit: { type: Number, default: 1, min: 1, max: 10 },
+            detectScreenAccess: { type: Boolean, default: true },
         },
         questions: [
             {

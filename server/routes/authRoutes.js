@@ -10,6 +10,7 @@ const {
     getMe,
     updateProfile,
     updateFaceReference,
+    saveRegistrationPhoto,
     changePassword,
 } = require('../controllers/authController');
 const {
@@ -77,6 +78,9 @@ router.put('/me', protect, updateProfile);
 
 // PUT /api/v1/auth/me/face-reference
 router.put('/me/face-reference', protect, updateFaceReference);
+
+// PUT /api/v1/auth/me/registration-photo
+router.put('/me/registration-photo', protect, saveRegistrationPhoto);
 
 // PUT /api/v1/auth/change-password
 router.put('/change-password', protect, changePassword);

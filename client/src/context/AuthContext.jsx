@@ -110,6 +110,23 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
+    // Save registration photo & face reference
+    const saveRegistrationPhoto = async (data) => {
+        try {
+            setError(null);
+            const res = await authService.saveRegistrationPhoto(data);
+            const updatedUser = res.data?.data?.user || res.data?.data;
+            if (updatedUser) {
+                setUser(prev => ({ ...prev, ...updatedUser }));
+            }
+            return updatedUser;
+        } catch (err) {
+            const message = err.response?.data?.message || 'Failed to save registration photo';
+            setError(message);
+            throw new Error(message);
+        }
+    };
+
     // Logout
     const logout = async () => {
         try {
@@ -124,6 +141,7 @@ export const AuthProvider = ({ children }) => {
 
     const value = {
         user,
+        setUser,
         loading,
         error,
         login,
@@ -131,6 +149,7 @@ export const AuthProvider = ({ children }) => {
         verifyOTP,
         resendOTP,
         setPassword,
+        saveRegistrationPhoto,
         logout,
         loadUser,
         setError,

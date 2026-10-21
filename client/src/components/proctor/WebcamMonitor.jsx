@@ -63,13 +63,16 @@ const WebcamMonitor = forwardRef(function WebcamMonitor({ onViolation, active, r
         stopCamera,
     }), []);
 
-    // Fire onViolation for multiple_faces (needs a snapshot + server log)
+    // Fire onViolation for multiple_faces and face_mismatch (needs a snapshot + server log)
     // no_face is handled purely by TakeExam's 10-second countdown — no server log needed here
     const prevActiveFaceViolationRef = useRef(null);
     useEffect(() => {
         if (activeFaceViolation === 'multiple_faces' && prevActiveFaceViolationRef.current !== 'multiple_faces') {
             const snapshot = captureSnapshot();
             onViolation?.('multiple_faces', snapshot);
+        } else if (activeFaceViolation === 'face_mismatch' && prevActiveFaceViolationRef.current !== 'face_mismatch') {
+            const snapshot = captureSnapshot();
+            onViolation?.('face_mismatch', snapshot);
         }
         prevActiveFaceViolationRef.current = activeFaceViolation;
     }, [activeFaceViolation, onViolation]);
@@ -101,9 +104,10 @@ const WebcamMonitor = forwardRef(function WebcamMonitor({ onViolation, active, r
 
     if (!active) return null;
 
+    const isIdentityMatch = registeredFaceDescriptor ? isMatch : true;
     const borderColor = !hasDetected
         ? '#6b7280' // gray while initializing
-        : faceCount === 1
+        : faceCount === 1 && isIdentityMatch
         ? '#10b981' // green
         : '#ef4444'; // red
 
@@ -156,8 +160,8 @@ const WebcamMonitor = forwardRef(function WebcamMonitor({ onViolation, active, r
                     {!hasDetected ? 'Detecting...' : `${faceCount} Face${faceCount === 1 ? '' : 's'}`}
                 </span>
                 {hasDetected && faceCount === 1 && (
-                    <span style={{ color: isMatch ? '#34d399' : '#fbbf24' }}>
-                        {isMatch ? 'Verified' : 'Checking'}
+                    <span style={{ color: isIdentityMatch ? '#34d399' : '#f87171' }}>
+                        {isIdentityMatch ? 'Verified' : 'Mismatch'}
                     </span>
                 )}
                 {hasDetected && faceCount === 0 && (

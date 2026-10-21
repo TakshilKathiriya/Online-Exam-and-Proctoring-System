@@ -201,6 +201,7 @@ export default function ViolationLogs() {
                         <option value="fullscreen_exit">Fullscreen Exit</option>
                         <option value="copy_paste">Copy / Paste</option>
                         <option value="devtools_open">DevTools</option>
+                        <option value="multi_screen">Multi-Screen / Mirroring</option>
                     </select>
                 </div>
 

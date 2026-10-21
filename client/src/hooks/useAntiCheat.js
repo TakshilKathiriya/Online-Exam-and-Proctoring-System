@@ -11,18 +11,24 @@ import { useState, useEffect, useRef, useCallback } from 'react';
  *  5. Keyboard shortcut blocking (F12, Ctrl+Shift+I, Ctrl+U, Ctrl+S, PrintScreen, etc.)
  *  6. DevTools open detection (size heuristic)
  *  7. Text selection prevention (CSS-level handled in CSS; this blocks programmatic selection)
+ *  8. Multi-monitor / Screen mirroring detection (Window Management API + screen coordinates)
  *
  * @param {boolean}  active          — only run when exam is active
  * @param {Function} onViolation     — callback(type, count) called on each event
  * @param {number}   tabSwitchLimit  — auto-submit threshold for tab switches (default 3)
  *
- * @returns {{ tabSwitchCount, fullscreenExitCount, copyPasteCount, isFullscreen, enterFullscreen }}
+ * @returns {{ tabSwitchCount, fullscreenExitCount, copyPasteCount, multiScreenCount, isFullscreen, isMultiScreen, enterFullscreen }}
  */
-export function useAntiCheat(active, onViolation, tabSwitchLimit = 3) {
+export function useAntiCheat(active, onViolation, tabSwitchLimit = 3, options = {}) {
+    const { blockMultiScreen = true } = options;
     const [tabSwitchCount, setTabSwitchCount]         = useState(0);
     const [fullscreenExitCount, setFullscreenExitCount] = useState(0);
     const [copyPasteCount, setCopyPasteCount]         = useState(0);
+    const [multiScreenCount, setMultiScreenCount]     = useState(0);
+    const [isMultiScreen, setIsMultiScreen]           = useState(false);
     const [isFullscreen, setIsFullscreen]             = useState(!!document.fullscreenElement);
+
+    const isMultiRef        = useRef(false);
 
     const tabSwitchRef      = useRef(0);
     const onViolationRef    = useRef(onViolation);
@@ -137,6 +143,59 @@ export function useAntiCheat(active, onViolation, tabSwitchLimit = 3) {
         };
         const devToolsInterval = setInterval(detectDevTools, 1500);
 
+        // ── 8. Multi-monitor / Screen mirroring detection ─────────────────────
+        let screenDetailsInstance = null;
+        const checkMultiScreen = () => {
+            if (!blockMultiScreen) {
+                setIsMultiScreen(false);
+                isMultiRef.current = false;
+                return;
+            }
+            let isMulti = false;
+
+            // Check Chromium Window Management API isExtended flag
+            if (window.screen && window.screen.isExtended) {
+                isMulti = true;
+            }
+
+            // Secondary screen coordinate offset heuristic
+            if (window.screen && (window.screen.availLeft > 0 || window.screen.availTop > 0)) {
+                isMulti = true;
+            }
+
+            // Multi-screen details array check if permission was granted
+            if (screenDetailsInstance && screenDetailsInstance.screens && screenDetailsInstance.screens.length > 1) {
+                isMulti = true;
+            }
+
+            if (isMulti) {
+                setIsMultiScreen(true);
+                if (!isMultiRef.current) {
+                    isMultiRef.current = true;
+                    setMultiScreenCount(c => c + 1);
+                    fire('multi_screen');
+                }
+            } else {
+                setIsMultiScreen(false);
+                isMultiRef.current = false;
+            }
+        };
+
+        // Attempt to subscribe to modern Window Management API
+        if ('getScreenDetails' in window) {
+            window.getScreenDetails().then((details) => {
+                screenDetailsInstance = details;
+                checkMultiScreen();
+                details.addEventListener('screenschange', checkMultiScreen);
+            }).catch(() => {
+                // Not granted or unsupported — fallback checks still run
+            });
+        }
+
+        checkMultiScreen();
+        const multiScreenInterval = setInterval(checkMultiScreen, 1500);
+        window.addEventListener('resize', checkMultiScreen);
+
         // ── Register all listeners ─────────────────────────────────────────────
         document.addEventListener('visibilitychange', handleVisibilityChange);
         window.addEventListener('blur', handleWindowBlur);
@@ -163,14 +222,21 @@ export function useAntiCheat(active, onViolation, tabSwitchLimit = 3) {
             document.removeEventListener('cut',   handleCopyPaste);
             document.removeEventListener('contextmenu', handleContextMenu);
             document.removeEventListener('keydown', handleKeyDown, { capture: true });
+            window.removeEventListener('resize', checkMultiScreen);
             clearInterval(devToolsInterval);
+            clearInterval(multiScreenInterval);
+            if (screenDetailsInstance) {
+                screenDetailsInstance.removeEventListener('screenschange', checkMultiScreen);
+            }
         };
-    }, [active, fire, enterFullscreen]);
+    }, [active, fire, enterFullscreen, blockMultiScreen]);
 
     return {
         tabSwitchCount,
         fullscreenExitCount,
         copyPasteCount,
+        multiScreenCount,
+        isMultiScreen,
         isFullscreen,
         enterFullscreen,
     };

@@ -12,6 +12,7 @@ const DETECTOR_OPTIONS = new faceapi.TinyFaceDetectorOptions({
 // Consecutive-frame threshold before marking a violation.
 // 1 = immediate (first bad frame triggers warning); the 10-second countdown is the real buffer.
 const CONSECUTIVE_THRESHOLD = 1;
+const CONSECUTIVE_MISMATCH_THRESHOLD = 3;
 
 export function useFaceDetection(videoRef, active = false, registeredFaceDescriptor = null) {
     const [modelsLoaded, setModelsLoaded]           = useState(false);
@@ -26,6 +27,7 @@ export function useFaceDetection(videoRef, active = false, registeredFaceDescrip
     const isDetectingRef        = useRef(false);
     const consecutiveNoFace     = useRef(0);
     const consecutiveMultiFace  = useRef(0);
+    const consecutiveMismatch   = useRef(0);
 
     useEffect(() => {
         let isMounted = true;
@@ -95,20 +97,31 @@ export function useFaceDetection(videoRef, active = false, registeredFaceDescrip
             // This runs on EVERY interval tick (not on state change), so consecutive
             // counting works correctly even when faceCount doesn't change value.
             if (count === 0) {
-                consecutiveNoFace.current  += 1;
-                consecutiveMultiFace.current = 0;
+                consecutiveNoFace.current    += 1;
+                consecutiveMultiFace.current  = 0;
+                consecutiveMismatch.current   = 0;
                 if (consecutiveNoFace.current >= CONSECUTIVE_THRESHOLD) {
                     setActiveFaceViolation('no_face');
                 }
             } else if (count > 1) {
                 consecutiveMultiFace.current += 1;
-                consecutiveNoFace.current    = 0;
+                consecutiveNoFace.current     = 0;
+                consecutiveMismatch.current   = 0;
                 setActiveFaceViolation('multiple_faces');
             } else {
-                // Exactly 1 face — clear any active violation
+                // Exactly 1 face
                 consecutiveNoFace.current    = 0;
                 consecutiveMultiFace.current = 0;
-                setActiveFaceViolation(null);
+
+                if (registeredFaceDescriptor && !matched) {
+                    consecutiveMismatch.current += 1;
+                    if (consecutiveMismatch.current >= CONSECUTIVE_MISMATCH_THRESHOLD) {
+                        setActiveFaceViolation('face_mismatch');
+                    }
+                } else {
+                    consecutiveMismatch.current = 0;
+                    setActiveFaceViolation(null);
+                }
             }
 
         } catch (err) {
@@ -132,6 +145,7 @@ export function useFaceDetection(videoRef, active = false, registeredFaceDescrip
             // Reset counters when detection stops
             consecutiveNoFace.current    = 0;
             consecutiveMultiFace.current = 0;
+            consecutiveMismatch.current  = 0;
         }
 
         return () => {

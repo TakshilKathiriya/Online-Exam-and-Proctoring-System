@@ -7,6 +7,7 @@ const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { SUBMISSION_STATUS, QUESTION_TYPES, ROLES, getGradeLetter } = require('../utils/constants');
 const { uploadViolationSnapshot } = require('../utils/cloudinary');
 const { evaluateDescriptiveAnswer } = require('../utils/gradingEngine');
+const { sendResultsPublishedEmail } = require('../utils/emailService');
 
 // ── Helper: Fisher-Yates shuffle (returns new array) ─────────────────────────
 const shuffleArray = (arr) => {
@@ -340,6 +341,8 @@ const logViolation = asyncHandler(async (req, res) => {
     if (event === 'copy_paste') submission.copyPasteCount += 1;
     if (event === 'no_face') submission.noFaceCount = (submission.noFaceCount || 0) + 1;
     if (event === 'multiple_faces') submission.multipleFaceCount = (submission.multipleFaceCount || 0) + 1;
+    if (event === 'face_mismatch') submission.faceMismatchCount = (submission.faceMismatchCount || 0) + 1;
+    if (event === 'multi_screen') submission.multiScreenCount = (submission.multiScreenCount || 0) + 1;
 
     await submission.save();
 
@@ -349,19 +352,23 @@ const logViolation = asyncHandler(async (req, res) => {
     const enableNoFaceLimit = exam?.proctoringRules?.enableNoFaceLimit !== false;
     const noFaceLimit = exam?.proctoringRules?.noFaceLimit ?? 1;
     const multipleFaceLimit = exam?.proctoringRules?.multipleFaceLimit ?? 1;
+    const faceMismatchLimit = exam?.proctoringRules?.faceMismatchLimit ?? 2;
     const fullscreenExitLimit = exam?.proctoringRules?.fullscreenExitLimit ?? 3;
+    const multiScreenLimit = exam?.proctoringRules?.multiScreenLimit ?? 1;
     const totalViolationLimit = exam?.proctoringRules?.totalViolationLimit ?? 6;
 
     const totalViolations = (submission.tabSwitchCount || 0) +
                             (submission.fullscreenExitCount || 0) +
                             (submission.noFaceCount || 0) +
                             (submission.multipleFaceCount || 0) +
+                            (submission.faceMismatchCount || 0) +
+                            (submission.multiScreenCount || 0) +
                             (submission.copyPasteCount || 0);
 
     // ── Upload snapshot + persist Violation record in background ─────────────
     // These are fire-and-forget — they don't affect the response or auto-submit logic.
-    const severityMap = { devtools_open: 'critical', no_face: 'high', tab_switch: 'high', multiple_faces: 'high', fullscreen_exit: 'medium', copy_paste: 'low', right_click: 'low' };
-    const descriptionMap = { tab_switch: 'Student switched away from exam tab/window', no_face: 'No face detected in webcam proctoring feed', multiple_faces: 'Multiple faces detected in webcam proctoring feed', fullscreen_exit: 'Student exited required fullscreen mode', copy_paste: 'Clipboard copy or paste attempt intercepted', devtools_open: 'Browser developer tools opened', right_click: 'Context menu right-click attempt blocked' };
+    const severityMap = { devtools_open: 'critical', face_mismatch: 'critical', multi_screen: 'critical', no_face: 'high', tab_switch: 'high', multiple_faces: 'high', fullscreen_exit: 'medium', copy_paste: 'low', right_click: 'low' };
+    const descriptionMap = { tab_switch: 'Student switched away from exam tab/window', no_face: 'No face detected in webcam proctoring feed', multiple_faces: 'Multiple faces detected in webcam proctoring feed', face_mismatch: 'Unregistered or mismatched face detected on webcam during exam', fullscreen_exit: 'Student exited required fullscreen mode', copy_paste: 'Clipboard copy or paste attempt intercepted', devtools_open: 'Browser developer tools opened', right_click: 'Context menu right-click attempt blocked', multi_screen: 'Multiple monitors or screen mirroring detected' };
 
     (async () => {
         let screenshotUrl = '';
@@ -399,6 +406,8 @@ const logViolation = asyncHandler(async (req, res) => {
         fullscreenExitCount: submission.fullscreenExitCount,
         noFaceCount: submission.noFaceCount || 0,
         multipleFaceCount: submission.multipleFaceCount || 0,
+        faceMismatchCount: submission.faceMismatchCount || 0,
+        multiScreenCount: submission.multiScreenCount || 0,
         totalScore: submission.totalScore,
         maxScore: submission.maxScore,
         percentage: submission.percentage,
@@ -421,9 +430,19 @@ const logViolation = asyncHandler(async (req, res) => {
         return sendSuccess(res, 200, 'Violation logged — exam auto-submitted due to multiple faces limit', autoSubmitPayload('multiple_faces_limit'));
     }
 
+    if (event === 'face_mismatch' && (submission.faceMismatchCount || 0) >= faceMismatchLimit) {
+        await finaliseSubmission(submission, submissionId);
+        return sendSuccess(res, 200, 'Violation logged — exam auto-submitted due to face mismatch limit', autoSubmitPayload('face_mismatch_limit'));
+    }
+
     if (event === 'fullscreen_exit' && submission.fullscreenExitCount >= fullscreenExitLimit) {
         await finaliseSubmission(submission, submissionId);
         return sendSuccess(res, 200, 'Violation logged — exam auto-submitted due to fullscreen exit limit', autoSubmitPayload('fullscreen_exit_limit'));
+    }
+
+    if (event === 'multi_screen' && (submission.multiScreenCount || 0) >= multiScreenLimit) {
+        await finaliseSubmission(submission, submissionId);
+        return sendSuccess(res, 200, 'Violation logged — exam auto-submitted due to multiple screens/mirroring', autoSubmitPayload('multi_screen_limit'));
     }
 
     if (totalViolations >= totalViolationLimit) {
@@ -437,10 +456,14 @@ const logViolation = asyncHandler(async (req, res) => {
         fullscreenExitCount: submission.fullscreenExitCount,
         noFaceCount: submission.noFaceCount || 0,
         multipleFaceCount: submission.multipleFaceCount || 0,
+        faceMismatchCount: submission.faceMismatchCount || 0,
+        multiScreenCount: submission.multiScreenCount || 0,
         remainingTabSwitches: Math.max(0, tabSwitchLimit - submission.tabSwitchCount),
         remainingNoFace: enableNoFaceLimit ? Math.max(0, noFaceLimit - (submission.noFaceCount || 0)) : null,
         remainingMultipleFaces: Math.max(0, multipleFaceLimit - (submission.multipleFaceCount || 0)),
+        remainingFaceMismatches: Math.max(0, faceMismatchLimit - (submission.faceMismatchCount || 0)),
         remainingFullscreenExits: Math.max(0, fullscreenExitLimit - submission.fullscreenExitCount),
+        remainingMultiScreen: Math.max(0, multiScreenLimit - (submission.multiScreenCount || 0)),
         remainingTotalViolations: Math.max(0, totalViolationLimit - totalViolations),
     });
 });
@@ -666,6 +689,37 @@ const publishResults = asyncHandler(async (req, res) => {
         { examId, status: SUBMISSION_STATUS.SUBMITTED },
         { $set: { resultsPublished: true, publishedAt: now } }
     );
+
+    // ── Dispatch background email notifications to submitted students ────────
+    (async () => {
+        try {
+            const publishedSubmissions = await Submission.find({
+                examId,
+                status: SUBMISSION_STATUS.SUBMITTED,
+            }).populate('studentId', 'name email');
+
+            for (const sub of publishedSubmissions) {
+                if (sub.studentId?.email) {
+                    const finalTotal = sub.overriddenTotalScore != null ? sub.overriddenTotalScore : sub.totalScore;
+                    const finalPercentage = sub.overriddenPercentage != null ? sub.overriddenPercentage : sub.percentage;
+                    const finalGrade = sub.overriddenGradeLetter || sub.gradeLetter;
+
+                    await sendResultsPublishedEmail({
+                        toEmail: sub.studentId.email,
+                        name: sub.studentId.name || 'Student',
+                        examTitle: exam.title,
+                        totalScore: finalTotal,
+                        maxScore: sub.maxScore,
+                        percentage: finalPercentage,
+                        gradeLetter: finalGrade,
+                        submissionId: sub._id,
+                    }).catch(err => console.error(`[EmailService] Failed to send results notice to ${sub.studentId.email}:`, err.message));
+                }
+            }
+        } catch (emailErr) {
+            console.error('[EmailService] Error dispatching results published notifications:', emailErr.message);
+        }
+    })();
 
     sendSuccess(res, 200, `Results published for ${result.modifiedCount} submission(s).`, {
         publishedCount: result.modifiedCount,

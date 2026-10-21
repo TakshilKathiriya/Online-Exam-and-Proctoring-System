@@ -123,6 +123,8 @@ const submissionSchema = new mongoose.Schema(
         copyPasteCount: { type: Number, default: 0 },
         noFaceCount: { type: Number, default: 0 },
         multipleFaceCount: { type: Number, default: 0 },
+        faceMismatchCount: { type: Number, default: 0 },
+        multiScreenCount: { type: Number, default: 0 },
     },
     { timestamps: true }
 );

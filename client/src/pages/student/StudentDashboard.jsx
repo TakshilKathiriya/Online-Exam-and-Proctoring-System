@@ -3,6 +3,7 @@ import useAuth from '../../hooks/useAuth';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import StatsCard from '../../components/dashboard/StatsCard';
+import FaceRegistration from '../../components/proctor/FaceRegistration';
 import { useNavigate } from 'react-router-dom';
 import analyticsService from '../../services/analyticsService';
 import '../../components/dashboard/Dashboard.css';
@@ -109,12 +110,13 @@ const integrityLabel = (count) => {
 
 // ── Main Component ──────────────────────────────────────────────────────────
 const StudentDashboard = () => {
-    const { user } = useAuth();
+    const { user, setUser } = useAuth();
     const navigate = useNavigate();
 
     const [analytics, setAnalytics] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [showFaceRegistration, setShowFaceRegistration] = useState(false);
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -146,6 +148,49 @@ const StudentDashboard = () => {
                     Welcome back, <strong>{user?.name}</strong>. Access your exams, review grades, and monitor your progress.
                 </p>
             </div>
+
+            {/* Mandatory Face ID Registration Banner if not registered */}
+            {(!user?.faceReference?.length || !user?.registrationPhoto) && (
+                <div style={{
+                    background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(168, 85, 247, 0.12))',
+                    border: '1px solid rgba(99, 102, 241, 0.35)',
+                    borderRadius: '0.75rem',
+                    padding: '1rem 1.25rem',
+                    marginBottom: '1.5rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '1rem',
+                }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <span style={{ fontSize: '1.5rem' }}>📷</span>
+                        <div>
+                            <strong style={{ color: 'var(--text-primary)', display: 'block' }}>Face Registration Required for Exams</strong>
+                            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                                You must register your face and photo before starting proctored exams.
+                            </span>
+                        </div>
+                    </div>
+                    <button
+                        className="btn btn--primary"
+                        onClick={() => setShowFaceRegistration(true)}
+                        style={{ padding: '0.5rem 1rem', fontSize: '0.875rem' }}
+                    >
+                        Register Face ID
+                    </button>
+                </div>
+            )}
+
+            {showFaceRegistration && (
+                <FaceRegistration
+                    onComplete={(updatedUser) => {
+                        if (updatedUser) setUser(prev => ({ ...prev, ...updatedUser }));
+                        setShowFaceRegistration(false);
+                    }}
+                    onCancel={() => setShowFaceRegistration(false)}
+                />
+            )}
 
             {error && (
                 <div style={{

@@ -17,7 +17,7 @@ import './ExamFaceVerificationModal.css';
  * @prop {boolean}  isResume             - true when resuming an in-progress exam after refresh
  * @prop {Array}    registeredDescriptor - face descriptor array from the student's profile (required for resume)
  */
-export default function ExamFaceVerificationModal({ examTitle, onVerified, onCancel, isResume = false, registeredDescriptor = null }) {
+export default function ExamFaceVerificationModal({ examTitle, onVerified, onCancel, isResume = false, registeredDescriptor = null, registrationPhoto = null }) {
     const videoRef   = useRef(null);
     const streamRef  = useRef(null);
 
@@ -116,6 +116,10 @@ export default function ExamFaceVerificationModal({ examTitle, onVerified, onCan
         const video = videoRef.current;
         if (!video) return;
         if (!auto && faceCount !== 1) return; // manual click: still need face
+        if (!auto && registeredDescriptor && !isMatch) {
+            toast.error('Face does not match your registered profile photo.');
+            return;
+        }
 
         setIsCapturing(true);
         try {
@@ -164,8 +168,9 @@ export default function ExamFaceVerificationModal({ examTitle, onVerified, onCan
     }, [faceCount, onVerified]);
 
     // ── UI state ─────────────────────────────────────────────────────────────
-    const faceMatchedForResume = faceCount === 1 && (registeredDescriptor ? isMatch : true);
-    const isFaceValid = modelsLoaded && hasDetected && faceCount === 1;
+    const isIdentityMatch = registeredDescriptor ? isMatch : true;
+    const faceMatchedForResume = faceCount === 1 && isIdentityMatch;
+    const isFaceValid = modelsLoaded && hasDetected && faceCount === 1 && isIdentityMatch;
 
     let statusBadge = null;
     let hintText = '';
@@ -182,9 +187,9 @@ export default function ExamFaceVerificationModal({ examTitle, onVerified, onCan
     } else if (faceCount > 1) {
         statusBadge = <span className="efv-status-badge efv-status-badge--error">Multiple Faces ({faceCount})</span>;
         hintText = 'Multiple people detected. Only the examinee must be visible in the webcam.';
-    } else if (isResume && registeredDescriptor && !isMatch) {
+    } else if (registeredDescriptor && !isMatch) {
         statusBadge = <span className="efv-status-badge efv-status-badge--error">Face Not Recognised</span>;
-        hintText = 'This face does not match your registered profile. Only the original examinee can resume.';
+        hintText = 'This face does not match your registered profile photo. Only the registered student is permitted.';
     } else if (isResume && autoCountdown !== null) {
         statusBadge = (
             <span className="efv-status-badge efv-status-badge--success">
@@ -197,7 +202,7 @@ export default function ExamFaceVerificationModal({ examTitle, onVerified, onCan
         hintText = 'Hold still — confirming identity before resuming your exam.';
     } else {
         statusBadge = <span className="efv-status-badge efv-status-badge--success">Face Verified & Positioned</span>;
-        hintText = 'Your face is clearly centered. Click below to take your photo and enter the exam in Fullscreen.';
+        hintText = 'Your face matches your profile and is clearly centered. Click below to take your entry photo and enter the exam in Fullscreen.';
     }
 
     return (
@@ -211,9 +216,21 @@ export default function ExamFaceVerificationModal({ examTitle, onVerified, onCan
                     <p className="efv-subtitle">
                         {isResume
                             ? 'Your exam was interrupted. Look at the webcam — the exam will resume automatically once your face is recognised.'
-                            : 'Your live webcam photo will be captured and verified before entering fullscreen mode.'
+                            : 'Your live webcam photo will be verified against your registered profile before entering fullscreen mode.'
                         }
                     </p>
+                    {registrationPhoto && (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginTop: '10px' }}>
+                            <img
+                                src={registrationPhoto}
+                                alt="Registered Student Profile"
+                                style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #6366f1' }}
+                            />
+                            <span style={{ fontSize: '12px', color: '#a5b4fc', fontWeight: '500' }}>
+                                Registered Profile Reference
+                            </span>
+                        </div>
+                    )}
                 </div>
 
                 {hasCameraPermission === false ? (
@@ -236,7 +253,7 @@ export default function ExamFaceVerificationModal({ examTitle, onVerified, onCan
                     <>
                         <div className={`efv-preview-container ${
                             (isResume ? faceMatchedForResume : isFaceValid) ? 'efv-preview-container--verified'
-                            : hasDetected && (faceCount !== 1 || (isResume && registeredDescriptor && !isMatch)) ? 'efv-preview-container--invalid'
+                            : hasDetected && (faceCount !== 1 || (registeredDescriptor && !isMatch)) ? 'efv-preview-container--invalid'
                             : ''
                         }`}>
                             <video ref={videoRef} autoPlay playsInline muted className="efv-video" />

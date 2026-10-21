@@ -112,10 +112,43 @@ const deleteCloudinaryImage = async (publicId) => {
     }
 };
 
+/**
+ * Upload student registration photo to Cloudinary.
+ * @param {string} base64Data - Data URL or base64 string
+ * @param {Object} metadata - Optional metadata (studentId, email)
+ * @returns {Promise<string>} Public Cloudinary image URL
+ */
+const uploadRegistrationPhoto = async (base64Data, metadata = {}) => {
+    if (!base64Data) return '';
+
+    ensureCloudinaryConfig();
+
+    if (!isCloudinaryConfigured()) {
+        console.warn('Cloudinary is not configured in .env. Registration photo could not be uploaded.');
+        return '';
+    }
+
+    try {
+        const uploadResult = await cloudinary.uploader.upload(base64Data, {
+            folder: 'exam_proctoring/registration_photos',
+            resource_type: 'image',
+            tags: [
+                metadata.studentId ? `student_${metadata.studentId}` : 'student',
+                'registration_photo',
+            ],
+        });
+        return uploadResult.secure_url;
+    } catch (err) {
+        console.error('Cloudinary registration photo upload error:', err.message);
+        return '';
+    }
+};
+
 module.exports = {
     cloudinary,
     isCloudinaryConfigured,
     uploadViolationSnapshot,
+    uploadRegistrationPhoto,
     uploadQuestionImage,
     deleteCloudinaryImage,
 };

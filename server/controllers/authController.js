@@ -3,6 +3,7 @@ const PendingRegistration = require('../models/PendingRegistration');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { generateOTP, sendOTPEmail } = require('../utils/emailService');
+const { uploadRegistrationPhoto } = require('../utils/cloudinary');
 
 /**
  * Helper: Send token response with cookie
@@ -269,7 +270,7 @@ const updateFaceReference = asyncHandler(async (req, res) => {
     const user = await User.findById(req.user.id);
     if (!user) return sendError(res, 404, 'User not found');
 
-    const { faceReference } = req.body;
+    const { faceReference, photo } = req.body;
 
     // Accept either a plain array [Number] or a JSON string for backwards compatibility
     let descriptorArray;
@@ -284,9 +285,69 @@ const updateFaceReference = asyncHandler(async (req, res) => {
     }
 
     user.faceReference = descriptorArray;
+
+    if (photo) {
+        try {
+            const photoUrl = await uploadRegistrationPhoto(photo, {
+                studentId: user._id,
+                email: user.email,
+            });
+            if (photoUrl) {
+                user.registrationPhoto = photoUrl;
+                if (!user.avatar) user.avatar = photoUrl;
+            }
+        } catch (uploadErr) {
+            console.error('Failed to upload registration photo in updateFaceReference:', uploadErr.message);
+        }
+    }
+
     await user.save();
 
     sendSuccess(res, 200, 'Face reference updated successfully', user);
+});
+
+/**
+ * @desc    Save registration photo and face descriptor
+ * @route   PUT /api/v1/auth/me/registration-photo
+ * @access  Private
+ */
+const saveRegistrationPhoto = asyncHandler(async (req, res) => {
+    const user = await User.findById(req.user.id);
+    if (!user) return sendError(res, 404, 'User not found');
+
+    const { faceReference, photo } = req.body;
+
+    let descriptorArray;
+    if (Array.isArray(faceReference)) {
+        descriptorArray = faceReference;
+    } else if (typeof faceReference === 'string') {
+        try { descriptorArray = JSON.parse(faceReference); } catch { descriptorArray = []; }
+    }
+
+    if (!Array.isArray(descriptorArray) || descriptorArray.length === 0) {
+        return sendError(res, 400, 'Face reference must be a non-empty array of numbers');
+    }
+
+    user.faceReference = descriptorArray;
+
+    if (photo) {
+        try {
+            const photoUrl = await uploadRegistrationPhoto(photo, {
+                studentId: user._id,
+                email: user.email,
+            });
+            if (photoUrl) {
+                user.registrationPhoto = photoUrl;
+                if (!user.avatar) user.avatar = photoUrl;
+            }
+        } catch (uploadErr) {
+            console.error('Failed to upload registration photo:', uploadErr.message);
+        }
+    }
+
+    await user.save();
+
+    sendSuccess(res, 200, 'Registration photo and face reference saved successfully', user);
 });
 
 /**
@@ -331,6 +392,7 @@ module.exports = {
     getMe,
     updateProfile,
     updateFaceReference,
+    saveRegistrationPhoto,
     changePassword,
     googleAuthInit,
     googleAuthCallback,

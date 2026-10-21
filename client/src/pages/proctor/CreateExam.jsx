@@ -161,6 +161,8 @@ const StepExamDetails = ({ data, onChange, onNext }) => {
                     ['fullScreenRequired', 'Require Full Screen'],
                     ['blockCopyPaste', 'Block Copy/Paste'],
                     ['disableDevTools', 'Disable Dev Tools'],
+                    ['blockMultiScreen', 'Block Multi-Screen & Mirroring'],
+                    ['detectScreenAccess', 'Detect Screen Access & Duplicate Display (10s Countdown)'],
                 ].map(([key, label]) => (
                     <label key={key} className="exam-wizard__toggle">
                         <input type="checkbox" checked={data.proctoringRules[key]}
@@ -168,6 +170,19 @@ const StepExamDetails = ({ data, onChange, onNext }) => {
                         <span className="exam-wizard__toggle-label">{label}</span>
                     </label>
                 ))}
+                {data.proctoringRules.blockMultiScreen && (
+                    <div className="auth-form__field">
+                        <p className="auth-form__label">Multi-Screen Warning Limit (Auto-Submit)</p>
+                        <input className="auth-form__input" type="number" min={1} max={10}
+                            value={data.proctoringRules.multiScreenLimit ?? 1}
+                            onChange={e => {
+                                const val = e.target.value;
+                                if (val === '') { onChange('proctoringRules.multiScreenLimit', 1); return; }
+                                const num = parseInt(val, 10);
+                                onChange('proctoringRules.multiScreenLimit', isNaN(num) ? 1 : Math.max(1, Math.min(10, num)));
+                            }} />
+                    </div>
+                )}
                 <div className="auth-form__field">
                     <p className="auth-form__label">Tab Switch Limit</p>
                     <input className="auth-form__input" type="number" min={0} max={10}
@@ -189,6 +204,19 @@ const StepExamDetails = ({ data, onChange, onNext }) => {
                                 if (val === '') { onChange('proctoringRules.noFaceLimit', 1); return; }
                                 const num = parseInt(val, 10);
                                 onChange('proctoringRules.noFaceLimit', isNaN(num) ? 1 : Math.max(1, Math.min(20, num)));
+                            }} />
+                    </div>
+                )}
+                {data.proctoringRules.faceDetection && (
+                    <div className="auth-form__field">
+                        <p className="auth-form__label">Face Mismatch Limit (Auto-Submit)</p>
+                        <input className="auth-form__input" type="number" min={1} max={20}
+                            value={data.proctoringRules.faceMismatchLimit ?? 2}
+                            onChange={e => {
+                                const val = e.target.value;
+                                if (val === '') { onChange('proctoringRules.faceMismatchLimit', 1); return; }
+                                const num = parseInt(val, 10);
+                                onChange('proctoringRules.faceMismatchLimit', isNaN(num) ? 1 : Math.max(1, Math.min(20, num)));
                             }} />
                     </div>
                 )}
@@ -714,8 +742,11 @@ const StepReview = ({ examData, questions, onBack, onSave, isSaving, isEditing }
                         <p className="label">Proctoring</p>
                         <p className="exam-wizard__review-val">
                             {examData.proctoringRules.faceDetection ? 'Face Detection' : 'No Face Detection'}
+                            {examData.proctoringRules.faceDetection ? ` (Max ${examData.proctoringRules.faceMismatchLimit ?? 2} mismatch warnings)` : ''}
                             {examData.proctoringRules.enableNoFaceLimit ? ` (Max ${examData.proctoringRules.noFaceLimit ?? 3} no-face warnings)` : ''}
                             {` · Max ${examData.proctoringRules.tabSwitchLimit} tab switches`}
+                            {examData.proctoringRules.blockMultiScreen ? ` · Max ${examData.proctoringRules.multiScreenLimit ?? 1} multi-screen warnings` : ''}
+                            {examData.proctoringRules.detectScreenAccess ? ' · 10s Screen Access Warning' : ''}
                         </p>
                     </div>
                     <div style={{ gridColumn: '1 / -1' }}>
@@ -776,8 +807,11 @@ const INITIAL_EXAM = {
     assignedEmailsText: '',
     proctoringRules: {
         faceDetection: true, tabSwitchLimit: 3,
+        faceMismatchLimit: 2,
         enableNoFaceLimit: true, noFaceLimit: 3,
         fullScreenRequired: true, blockCopyPaste: true, disableDevTools: true,
+        blockMultiScreen: true, multiScreenLimit: 1,
+        detectScreenAccess: true,
     },
 };
 
@@ -822,11 +856,15 @@ export default function CreateExam() {
                     proctoringRules: {
                         faceDetection: exam.proctoringRules?.faceDetection ?? true,
                         tabSwitchLimit: exam.proctoringRules?.tabSwitchLimit ?? 3,
+                        faceMismatchLimit: exam.proctoringRules?.faceMismatchLimit ?? 2,
                         enableNoFaceLimit: exam.proctoringRules?.enableNoFaceLimit ?? true,
                         noFaceLimit: exam.proctoringRules?.noFaceLimit ?? 3,
                         fullScreenRequired: exam.proctoringRules?.fullScreenRequired ?? true,
                         blockCopyPaste: exam.proctoringRules?.blockCopyPaste ?? true,
                         disableDevTools: exam.proctoringRules?.disableDevTools ?? true,
+                        blockMultiScreen: exam.proctoringRules?.blockMultiScreen ?? true,
+                        multiScreenLimit: exam.proctoringRules?.multiScreenLimit ?? 1,
+                        detectScreenAccess: exam.proctoringRules?.detectScreenAccess ?? true,
                     },
                 });
 

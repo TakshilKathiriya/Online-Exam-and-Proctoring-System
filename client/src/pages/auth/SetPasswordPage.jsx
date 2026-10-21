@@ -3,12 +3,18 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
 import { DASHBOARD_ROUTES } from '../../utils/constants';
 import toast from 'react-hot-toast';
+import FaceRegistration from '../../components/proctor/FaceRegistration';
 import '../../components/auth/AuthForms.css';
 
 const SetPasswordPage = () => {
-    const { setPassword, loading, error, setError, user, isAuthenticated } = useAuth();
+    const { setPassword, loading, error, setError, user, setUser, isAuthenticated } = useAuth();
     const navigate = useNavigate();
 
+    const [step, setStep] = useState(
+        user?.authProvider === 'both' && user?.role === 'student' && !user?.faceReference?.length
+            ? 'face'
+            : 'password'
+    );
     const [password, setPasswordValue] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -19,10 +25,18 @@ const SetPasswordPage = () => {
         return <Navigate to="/login" replace />;
     }
 
-    // If they already have a password set (local or both), send them to dashboard
-    if (user.authProvider === 'both') {
+    // If they already have a password set (local or both), and face is registered (or not a student), send them to dashboard
+    if (user.authProvider === 'both' && (user.role !== 'student' || user.faceReference?.length > 0)) {
         return <Navigate to={DASHBOARD_ROUTES[user.role]} replace />;
     }
+
+    const handleSkip = () => {
+        if (user.role === 'student' && (!user.faceReference?.length || !user.registrationPhoto)) {
+            setStep('face');
+        } else {
+            navigate(DASHBOARD_ROUTES[user.role], { replace: true });
+        }
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -40,12 +54,36 @@ const SetPasswordPage = () => {
 
         try {
             const userData = await setPassword(password);
-            toast.success('Password set! You can now log in with your email and password.');
-            navigate(DASHBOARD_ROUTES[userData.role] || '/student/dashboard', { replace: true });
+            toast.success('Password set successfully!');
+            if (user.role === 'student' && (!userData?.faceReference?.length || !userData?.registrationPhoto)) {
+                setStep('face');
+            } else {
+                navigate(DASHBOARD_ROUTES[userData.role] || '/student/dashboard', { replace: true });
+            }
         } catch (err) {
             toast.error(err.message || 'Failed to set password');
         }
     };
+
+    if (step === 'face') {
+        return (
+            <div className="auth-page" id="set-password-page">
+                <div className="auth-page__content">
+                    <FaceRegistration
+                        onComplete={(savedUser) => {
+                            if (savedUser) setUser(prev => ({ ...prev, ...savedUser }));
+                            toast.success('Identity profile completed! Welcome to your dashboard.');
+                            navigate(DASHBOARD_ROUTES[user.role] || '/student/dashboard', { replace: true });
+                        }}
+                        onCancel={() => {
+                            toast('Face registration can be completed later before taking exams.', { icon: 'ℹ️' });
+                            navigate(DASHBOARD_ROUTES[user.role] || '/student/dashboard', { replace: true });
+                        }}
+                    />
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="auth-page" id="set-password-page">
@@ -163,7 +201,7 @@ const SetPasswordPage = () => {
                         <button
                             type="button"
                             className="auth-form__link-btn"
-                            onClick={() => navigate(DASHBOARD_ROUTES[user.role], { replace: true })}
+                            onClick={handleSkip}
                         >
                             Skip for now →
                         </button>

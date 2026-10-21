@@ -72,6 +72,10 @@ const userSchema = new mongoose.Schema(
             type: [Number],
             default: [],
         },
+        registrationPhoto: {
+            type: String,
+            default: '',
+        },
         isActive: {
             type: Boolean,
             default: true,

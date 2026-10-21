@@ -67,6 +67,10 @@ export default function TakeExam() {
     const [noFaceCountdown, setNoFaceCountdown] = useState(null);
     const noFaceCountdownRef = useRef(null); // interval handle
 
+    // Countdown seconds remaining before auto-submit due to external screen access / duplicate display
+    const [screenAccessCountdown, setScreenAccessCountdown] = useState(null);
+    const screenAccessCountdownRef = useRef(null); // interval handle
+
     const submissionRef = useRef(null);
     const examRef       = useRef(null);          // needed for proctor rules in handleViolation
     const webcamRef     = useRef(null);          // access webcam snapshot capture
@@ -182,6 +186,10 @@ export default function TakeExam() {
             clearInterval(noFaceCountdownRef.current);
             noFaceCountdownRef.current = null;
         }
+        if (screenAccessCountdownRef.current) {
+            clearInterval(screenAccessCountdownRef.current);
+            screenAccessCountdownRef.current = null;
+        }
     }, []);
 
     // ── Socket room management & proctor listener ──
@@ -288,7 +296,10 @@ export default function TakeExam() {
                     tab_switch_limit:    'Exam auto-submitted: Tab switch limit exceeded!',
                     no_face_limit:       'Exam auto-submitted: Face not detected — exam auto-submitted!',
                     multiple_faces_limit:'Exam auto-submitted: Multiple people detected in your camera!',
+                    face_mismatch_limit: 'Exam auto-submitted: Face mismatch limit exceeded! Unregistered examinee detected.',
                     fullscreen_exit_limit:'Exam auto-submitted: Fullscreen exit limit exceeded!',
+                    multi_screen_limit:  'Exam auto-submitted: Multiple monitors or screen mirroring detected!',
+                    screen_access_timeout:'Exam auto-submitted: External screen access / duplicate display was not disconnected within 10 seconds!',
                     violation_limit:     'Exam auto-submitted: Maximum violation limit exceeded!',
                     time_expired:        'Exam auto-submitted: Time expired!',
                     no_face_timeout:     'Exam auto-submitted: Face not detected for 10 seconds!',
@@ -314,6 +325,12 @@ export default function TakeExam() {
             }
             if (type === 'multiple_faces') {
                 toast.error('Warning: Multiple people detected in your camera!', { duration: 5000, id: 'mf-warn' });
+            }
+            if (type === 'face_mismatch') {
+                toast.error('Warning: Face mismatch detected! Only the registered student is permitted.', { duration: 5000, id: 'mismatch-warn' });
+            }
+            if (type === 'multi_screen') {
+                toast.error('Warning: Multiple screens or screen mirroring detected! Disconnect secondary displays.', { duration: 6000, id: 'multi-screen-warn' });
             }
             // no_face is handled by the countdown overlay — no toast needed
         } catch (_) { /* non-blocking */ }
@@ -344,8 +361,13 @@ export default function TakeExam() {
 
     const tabSwitchLimit = examRef.current?.proctoringRules?.tabSwitchLimit ?? 3;
 
-    const { tabSwitchCount, fullscreenExitCount, isFullscreen, enterFullscreen } =
-        useAntiCheat(!submitted && !loading && !!submission && isVerified, handleViolation, tabSwitchLimit);
+    const { tabSwitchCount, fullscreenExitCount, isFullscreen, isMultiScreen, enterFullscreen } =
+        useAntiCheat(
+            !submitted && !loading && !!submission && isVerified,
+            handleViolation,
+            tabSwitchLimit,
+            { blockMultiScreen: exam?.proctoringRules?.blockMultiScreen !== false }
+        );
 
     // Global F11 key listener to restore fullscreen when out of fullscreen
     useEffect(() => {
@@ -364,7 +386,7 @@ export default function TakeExam() {
     // Active violation detection (disables exam controls ONLY during an actual violation)
     const isFullscreenViolation = fullscreenExitCount > 0 && !isFullscreen;
     const isFaceViolation = examRef.current?.proctoringRules?.faceDetection !== false && !!liveFaceStatus?.activeFaceViolation;
-    const isViolationActive = isVerified && !submitted && (isFullscreenViolation || isFaceViolation || noFaceCountdown !== null);
+    const isViolationActive = isVerified && !submitted && (isFullscreenViolation || isFaceViolation || noFaceCountdown !== null || isMultiScreen || screenAccessCountdown !== null);
 
     // ── No-face 10-second countdown → auto-submit ─────────────────────────────
     // Runs whenever liveFaceStatus.activeFaceViolation changes.
@@ -398,6 +420,35 @@ export default function TakeExam() {
             setNoFaceCountdown(null);
         }
     }, [liveFaceStatus?.activeFaceViolation, isVerified, submitted, exam, submission]);
+
+    // ── Screen Access / Duplicate Display 10-second countdown → auto-submit ──
+    useEffect(() => {
+        const screenAccessDetectionEnabled = exam?.proctoringRules?.detectScreenAccess !== false && exam?.proctoringRules?.blockMultiScreen !== false;
+        if (!isVerified || submitted || !screenAccessDetectionEnabled || !submission) return;
+
+        const isScreenViolation = !!isMultiScreen;
+
+        if (isScreenViolation && screenAccessCountdownRef.current === null) {
+            let count = 10;
+            setScreenAccessCountdown(count);
+            screenAccessCountdownRef.current = setInterval(() => {
+                count -= 1;
+                if (count <= 0) {
+                    clearInterval(screenAccessCountdownRef.current);
+                    screenAccessCountdownRef.current = null;
+                    setScreenAccessCountdown(null);
+                    toast.error('External screen access / duplicate display not resolved within 10 seconds — exam auto-submitted!', { duration: 8000 });
+                    doSubmitRef.current(true, 'screen_access_timeout');
+                } else {
+                    setScreenAccessCountdown(count);
+                }
+            }, 1000);
+        } else if (!isScreenViolation && screenAccessCountdownRef.current !== null) {
+            clearInterval(screenAccessCountdownRef.current);
+            screenAccessCountdownRef.current = null;
+            setScreenAccessCountdown(null);
+        }
+    }, [isMultiScreen, isVerified, submitted, exam, submission]);
 
     // ── Timer ──
     const handleExpire = useCallback(async () => {
@@ -734,6 +785,64 @@ export default function TakeExam() {
                 </div>
             )}
 
+            {/* ── Screen Access / Duplicate Display Countdown Warning Overlay ── */}
+            {screenAccessCountdown !== null && (
+                <div style={{
+                    position: 'fixed', inset: 0, zIndex: 9998,
+                    background: 'rgba(0,0,0,0.85)',
+                    backdropFilter: 'blur(8px)',
+                    display: 'flex', flexDirection: 'column',
+                    alignItems: 'center', justifyContent: 'center',
+                    gap: '1.5rem',
+                    animation: 'fadeIn 0.2s ease',
+                }}>
+                    {/* Pulsing monitor warning icon */}
+                    <div style={{
+                        width: 90, height: 90, borderRadius: '50%',
+                        background: 'rgba(239,68,68,0.15)',
+                        border: '3px solid #ef4444',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        animation: 'efvPulse 1s ease-in-out infinite',
+                        boxShadow: '0 0 40px rgba(239,68,68,0.4)',
+                    }}>
+                        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+                            <line x1="8" y1="21" x2="16" y2="21"/>
+                            <line x1="12" y1="17" x2="12" y2="21"/>
+                        </svg>
+                    </div>
+
+                    {/* Countdown circle */}
+                    <div style={{
+                        width: 96, height: 96, borderRadius: '50%',
+                        background: screenAccessCountdown <= 3 ? '#dc2626' : '#b45309',
+                        display: 'flex', flexDirection: 'column',
+                        alignItems: 'center', justifyContent: 'center',
+                        boxShadow: `0 0 48px ${screenAccessCountdown <= 3 ? 'rgba(220,38,38,0.7)' : 'rgba(180,83,9,0.6)'}`,
+                        transition: 'background 0.3s',
+                    }}>
+                        <span style={{ fontSize: '2.6rem', fontWeight: 900, color: '#fff', lineHeight: 1 }}>
+                            {screenAccessCountdown}
+                        </span>
+                        <span style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.8)', fontWeight: 600 }}>
+                            SECONDS
+                        </span>
+                    </div>
+
+                    <div style={{ textAlign: 'center', maxWidth: 460, padding: '0 1.5rem' }}>
+                        <p style={{ fontSize: '1.4rem', fontWeight: 800, color: '#fca5a5', margin: '0 0 0.6rem' }}>
+                            External Screen Access / Duplicate Display Detected
+                        </p>
+                        <p style={{ fontSize: '0.95rem', color: '#fcd34d', fontWeight: 600, margin: '0 0 0.4rem' }}>
+                            Please disconnect external monitors or stop screen projection immediately.
+                        </p>
+                        <p style={{ fontSize: '0.82rem', color: '#94a3b8', margin: 0 }}>
+                            All exam controls are disabled. Your exam will be auto-submitted if unauthorized screen access or duplicate display is not removed within {screenAccessCountdown} second{screenAccessCountdown !== 1 ? 's' : ''}.
+                        </p>
+                    </div>
+                </div>
+            )}
+
             {/* Fixed top header */}
             <ExamHeader
                 examTitle={exam?.title}
@@ -759,7 +868,9 @@ export default function TakeExam() {
                 <div className="exam-lockdown-banner">
                     <span>
                         <strong>Exam Controls Disabled:</strong>{' '}
-                        {isFullscreenViolation && isFaceViolation
+                        {isMultiScreen
+                            ? 'Multiple monitors or screen mirroring detected. Please disconnect external screens or disable display duplication to unlock exam controls.'
+                            : isFullscreenViolation && isFaceViolation
                             ? 'You must return to Fullscreen mode and ensure your face is clearly visible to unlock exam controls.'
                             : isFullscreenViolation
                             ? 'Fullscreen mode is required. Press F11 or click below to return to fullscreen and unlock controls.'
@@ -864,6 +975,7 @@ export default function TakeExam() {
                     examTitle={exam?.title}
                     isResume={isResume}
                     registeredDescriptor={registeredFaceDescriptor}
+                    registrationPhoto={user?.registrationPhoto}
                     onVerified={({ snapshot, descriptor }) => {
                         setEntrySnapshot(snapshot);
                         // descriptor is already a plain number array — no parsing needed

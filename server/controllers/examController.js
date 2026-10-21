@@ -1,9 +1,11 @@
 const Exam = require('../models/Exam');
 const Question = require('../models/Question');
+const User = require('../models/User');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError, sendPaginated } = require('../utils/apiResponse');
 const { ROLES, EXAM_STATUS } = require('../utils/constants');
 const { updateExamStatuses } = require('../utils/examLifecycle');
+const { sendExamPublishedEmail } = require('../utils/emailService');
 
 /**
  * @desc    Get exams list
@@ -219,6 +221,41 @@ const publishExam = asyncHandler(async (req, res) => {
 
     exam.status = EXAM_STATUS.PUBLISHED;
     await exam.save();
+
+    // ── Dispatch background email notification to eligible students ─────────────
+    (async () => {
+        try {
+            let recipients = [];
+            if (exam.assignedEmails && exam.assignedEmails.length > 0) {
+                // Find registered student names for these emails
+                const users = await User.find({ email: { $in: exam.assignedEmails } }).select('name email');
+                const userMap = new Map(users.map(u => [u.email.toLowerCase(), u.name]));
+                recipients = exam.assignedEmails.map(em => ({
+                    email: em,
+                    name: userMap.get(em.toLowerCase()) || 'Student',
+                }));
+            } else {
+                // Open to all: notify all active student accounts
+                const allStudents = await User.find({ role: ROLES.STUDENT, isActive: true }).select('name email');
+                recipients = allStudents.map(s => ({ email: s.email, name: s.name }));
+            }
+
+            for (const r of recipients) {
+                await sendExamPublishedEmail({
+                    toEmail: r.email,
+                    name: r.name,
+                    examTitle: exam.title,
+                    subject: exam.subject,
+                    startTime: exam.startTime,
+                    endTime: exam.endTime,
+                    duration: exam.duration,
+                    examCode: exam.code,
+                }).catch(err => console.error(`[EmailService] Failed to send exam notice to ${r.email}:`, err.message));
+            }
+        } catch (emailErr) {
+            console.error('[EmailService] Error dispatching exam published notifications:', emailErr.message);
+        }
+    })();
 
     sendSuccess(res, 200, 'Exam published successfully', exam);
 });
