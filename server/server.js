@@ -11,35 +11,32 @@ dotenv.config();
 const connectDB = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 const { sendSuccess } = require('./utils/apiResponse');
+const { isOriginAllowed } = require('./utils/origin');
 
 // Initialize Express app
 const app = express();
 
+// Trust reverse proxy headers (Render / load balancers) for HTTPS & cookies
+app.set('trust proxy', 1);
+
 // --------------- Middleware ---------------
 
 // Security headers
-app.use(helmet());
+app.use(helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
 
 // CORS configuration
-const allowedOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
+const corsOriginValidator = (origin, callback) => {
+    if (isOriginAllowed(origin)) {
+        return callback(null, true);
+    }
+    callback(new Error(`CORS: origin '${origin}' not allowed`));
+};
+
 app.use(
     cors({
-        origin: (origin, callback) => {
-            // Allow requests with no origin (server-to-server, curl, Postman)
-            if (!origin) return callback(null, true);
-
-            if (process.env.NODE_ENV === 'development') {
-                // In development: allow any localhost / 127.0.0.1 port
-                // Vite increments ports (5173 → 5174 → 5175 ...) if the default is busy
-                const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-                if (isLocalhost) return callback(null, true);
-            }
-
-            // In production: strictly check against CLIENT_URL
-            if (origin === allowedOrigin) return callback(null, true);
-
-            callback(new Error(`CORS: origin '${origin}' not allowed`));
-        },
+        origin: corsOriginValidator,
         credentials: true,
         methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
         allowedHeaders: ['Content-Type', 'Authorization'],
@@ -131,7 +128,7 @@ const startServer = async () => {
     const jwt = require('jsonwebtoken');
     const io = new Server(server, {
         cors: {
-            origin: process.env.CLIENT_URL || 'http://localhost:5173',
+            origin: corsOriginValidator,
             methods: ['GET', 'POST'],
             credentials: true,
         },

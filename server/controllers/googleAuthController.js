@@ -3,6 +3,8 @@ const User = require('../models/User');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendError } = require('../utils/apiResponse');
 const { exchangeCodeForProfile, verifyGoogleIdToken, oauthClient } = require('../utils/googleOAuth');
+const { getAuthCookieOptions, sendTokenResponse } = require('../utils/authCookie');
+const { getAllowedOrigins, resolveClientOrigin } = require('../utils/origin');
 
 // In-memory CSRF state store
 const oauthStateStore = new Map();
@@ -17,27 +19,6 @@ setInterval(() => {
         }
     }
 }, 5 * 60 * 1000);
-
-const sendTokenResponse = (user, statusCode, res, message) => {
-    const token = user.getSignedJwtToken();
-
-    const cookieExpire = parseInt(process.env.JWT_COOKIE_EXPIRE, 10) || 7;
-    const cookieOptions = {
-        expires: new Date(Date.now() + cookieExpire * 24 * 60 * 60 * 1000),
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
-    };
-
-    const userData = user.toObject();
-    delete userData.password;
-
-    res.status(statusCode).cookie('token', token, cookieOptions).json({
-        success: true,
-        message,
-        data: { user: userData, token },
-    });
-};
 
 const findOrCreateGoogleUser = async ({ googleId, email, name, picture, emailVerified }, requestedRole) => {
     if (!emailVerified) {
@@ -109,25 +90,10 @@ const initiateGoogleAuth = asyncHandler(async (req, res) => {
 
     const requestedRole = ['student', 'proctor'].includes(req.query.role) ? req.query.role : 'student';
 
-    // Capture the frontend origin so we redirect back to the right port after OAuth.
+    // Capture the frontend origin so we redirect back to the right client after OAuth.
     // We use an explicit `returnTo` query param rather than the Referer header because
     // Helmet sets Referrer-Policy: no-referrer, so the Referer header is stripped by browsers.
-    // Only allow localhost origins (or configured CLIENT_URL) to prevent open redirect.
-    let clientOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
-    const returnTo = req.query.returnTo;
-    if (returnTo) {
-        try {
-            const parsed = new URL(returnTo);
-            const allowed = process.env.CLIENT_URL || 'http://localhost:5173';
-            // Only accept same-host redirects (any port on localhost in dev)
-            const allowedHost = new URL(allowed).hostname;
-            if (parsed.hostname === allowedHost || parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
-                clientOrigin = parsed.origin;
-            }
-        } catch (e) {
-            // Invalid URL — ignore, use default
-        }
-    }
+    const clientOrigin = resolveClientOrigin(req.query.returnTo);
 
     const state = crypto.randomBytes(32).toString('hex');
     oauthStateStore.set(state, {
@@ -155,7 +121,7 @@ const handleGoogleCallback = asyncHandler(async (req, res) => {
     const { code, state, error: googleError } = req.query;
 
     // Use stored client origin or fallback to environment variable
-    let clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+    let clientUrl = getAllowedOrigins()[0];
 
     if (!state || !oauthStateStore.has(state)) {
         console.warn('[GoogleOAuth] Invalid or missing state parameter — possible CSRF attempt');
@@ -211,13 +177,7 @@ const handleGoogleCallback = asyncHandler(async (req, res) => {
     }
 
     const token = user.getSignedJwtToken();
-    const cookieExpire = parseInt(process.env.JWT_COOKIE_EXPIRE, 10) || 7;
-    res.cookie('token', token, {
-        expires: new Date(Date.now() + cookieExpire * 24 * 60 * 60 * 1000),
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
-    });
+    res.cookie('token', token, getAuthCookieOptions());
 
     const redirectUrl = `${clientUrl}/auth/google/success#token=${encodeURIComponent(token)}`;
     res.redirect(redirectUrl);

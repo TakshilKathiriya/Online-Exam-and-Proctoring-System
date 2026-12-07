@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import submissionService from '../services/submissionService';
+import { API_URL } from '../utils/constants';
 
 const ANSWER_QUEUE_KEY  = 'exam_offline_answers';
 const VIOLATION_QUEUE_KEY = 'exam_offline_violations';
@@ -159,8 +160,7 @@ export function useOfflineQueue(submissionId, active) {
             const probeInterval = setInterval(async () => {
                 if (isFlushing.current) return;
                 try {
-                    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
-                    const healthUrl = `${baseUrl.replace(/\/$/, '')}/health`;
+                    const healthUrl = `${API_URL}/health`;
                     const controller = new AbortController();
                     const timer = setTimeout(() => controller.abort(), 1500);
 

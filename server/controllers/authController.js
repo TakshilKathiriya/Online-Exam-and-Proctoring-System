@@ -4,33 +4,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { generateOTP, sendOTPEmail } = require('../utils/emailService');
 const { uploadRegistrationPhoto } = require('../utils/cloudinary');
-
-/**
- * Helper: Send token response with cookie
- */
-const sendTokenResponse = (user, statusCode, res, message) => {
-    const token = user.getSignedJwtToken();
-
-    const cookieExpire = parseInt(process.env.JWT_COOKIE_EXPIRE, 10) || 7;
-    const options = {
-        expires: new Date(Date.now() + cookieExpire * 24 * 60 * 60 * 1000),
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
-    };
-
-    // Remove sensitive fields from output
-    const userData = user.toObject();
-    delete userData.password;
-    delete userData.otp;
-    delete userData.otpExpiry;
-
-    res.status(statusCode).cookie('token', token, options).json({
-        success: true,
-        message,
-        data: { user: userData, token },
-    });
-};
+const { sendTokenResponse, clearAuthCookie } = require('../utils/authCookie');
 
 /**
  * @desc    Step 1 of registration — validate input and send OTP to email
@@ -224,10 +198,7 @@ const setPassword = asyncHandler(async (req, res) => {
  * @access  Private
  */
 const logout = asyncHandler(async (req, res) => {
-    res.cookie('token', 'none', {
-        expires: new Date(Date.now() + 5 * 1000),
-        httpOnly: true,
-    });
+    clearAuthCookie(res);
 
     sendSuccess(res, 200, 'Logged out successfully');
 });

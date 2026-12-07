@@ -1,5 +1,6 @@
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
+const { getAllowedOrigins } = require('./origin');
 
 /**
  * Create and return a Nodemailer transporter using SMTP credentials from .env
@@ -126,7 +127,7 @@ const sendExamPublishedEmail = async ({
 }) => {
   const fromName = process.env.FROM_NAME || 'Exam Proctoring System';
   const fromEmail = process.env.FROM_EMAIL || process.env.SMTP_EMAIL;
-  const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+  const clientUrl = getAllowedOrigins()[0];
 
   if (!process.env.SMTP_EMAIL || !process.env.SMTP_PASSWORD) {
     console.warn(`[EmailService] SMTP credentials not set; skipping exam published email to ${toEmail}`);
@@ -267,7 +268,7 @@ const sendResultsPublishedEmail = async ({
 }) => {
   const fromName = process.env.FROM_NAME || 'Exam Proctoring System';
   const fromEmail = process.env.FROM_EMAIL || process.env.SMTP_EMAIL;
-  const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+  const clientUrl = getAllowedOrigins()[0];
 
   if (!process.env.SMTP_EMAIL || !process.env.SMTP_PASSWORD) {
     console.warn(`[EmailService] SMTP credentials not set; skipping results email to ${toEmail}`);

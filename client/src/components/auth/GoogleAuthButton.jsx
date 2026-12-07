@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { API_URL } from '../../utils/constants';
 
 /**
  * GoogleAuthButton
@@ -26,8 +27,7 @@ const GoogleAuthButton = ({ role = 'student', label = 'Continue with Google' }) 
 
         // Build the backend Google OAuth initiation URL
         // The backend generates a CSRF state token and redirects to Google
-        const backendUrl =
-            (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1') + '/auth/google';
+        const backendUrl = `${API_URL}/auth/google`;
 
         const params = new URLSearchParams();
         if (role && role !== 'student') {

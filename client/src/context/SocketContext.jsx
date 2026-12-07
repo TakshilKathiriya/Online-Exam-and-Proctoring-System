@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import useAuth from '../hooks/useAuth';
+import { SOCKET_URL } from '../utils/constants';
 
 export const SocketContext = createContext();
 
@@ -18,14 +19,14 @@ export function SocketProvider({ children }) {
         }
 
         const token = localStorage.getItem('token');
-        const newSocket = io(import.meta.env.VITE_API_URL?.replace('/api/v1', '') || 'http://localhost:5000', {
+        const newSocket = io(SOCKET_URL, {
             withCredentials: true,
             auth: { token },
             reconnection: true,
             reconnectionDelay: 1000,
-            reconnectionDelayMax: 2000,
+            reconnectionDelayMax: 5000,
             reconnectionAttempts: Infinity,
-            timeout: 3500,
+            timeout: 20000,
         });
 
         setSocket(newSocket);
